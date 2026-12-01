@@ -1,0 +1,53 @@
+name: Deploy approved release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tcg-production-host
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ vars.REMOTE_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 25
+    environment: production
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Verify a passing CI run for the selected commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f head_sha="$GITHUB_SHA" -f status=success --jq '.total_count')
+          if (( passed < 1 )); then
+            echo "CI must pass on the selected commit"
+            exit 1
+          fi
+      - name: Build and publish the selected commit
+        id: image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          tagged="ghcr.io/${GITHUB_REPOSITORY,,}:sha-$GITHUB_SHA"
+          docker build --pull --platform linux/amd64 -t "$tagged" .
+          docker push "$tagged"
+          release=$(docker image inspect --format '{{index .RepoDigests 0}}' "$tagged")
+          echo "reference=$release" >>"$GITHUB_OUTPUT"
+      - name: Deploy the published digest
+        env:
+          IMAGE_REFERENCE: ${{ steps.image.outputs.reference }}
+          REMOTE_SSH_HOST: ${{ vars.REMOTE_SSH_HOST }}
+          REMOTE_SSH_USER: ${{ vars.REMOTE_SSH_USER }}
+          REMOTE_SSH_KEY: ${{ secrets.REMOTE_SSH_KEY }}
+          REMOTE_SSH_KNOWN_HOSTS: ${{ secrets.REMOTE_SSH_KNOWN_HOSTS }}
+        run: bash .github/scripts/remote.sh release "$IMAGE_REFERENCE"
+

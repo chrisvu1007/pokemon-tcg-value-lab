@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pokemon-tcg-value"
+version = "0.1.0"
+description = "Tournament deck and observed price analytics for the Pokémon TCG"
+requires-python = ">=3.12"
+scripts = {tcg = "app.cli:main"}
+
+[tool.setuptools]
+packages = ["app", "app.providers"]
+
+[tool.setuptools.package-data]
+app = ["static/*", "static/vendor/swagger-ui/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["postgres: needs a dedicated disposable PostgreSQL database"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+

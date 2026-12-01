@@ -1,0 +1,18 @@
+[Unit]
+Description=Refresh Pokémon TCG Value Lab
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=tcg-deploy
+SupplementaryGroups=docker
+WorkingDirectory=/opt/tcg
+Environment=TCG_STACK=production
+ExecStart=/bin/bash /opt/tcg/scripts/refresh.sh
+TimeoutStartSec=25min
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+

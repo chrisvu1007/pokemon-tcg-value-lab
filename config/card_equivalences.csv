@@ -1,0 +1,3 @@
+provider,provider_card_id,language,group,evidence
+fixture,f01-001,en,prism-courier-relay,Synthetic identical gameplay specified in app/fixtures.py
+fixture,f02-007,en,prism-courier-relay,Synthetic identical gameplay specified in app/fixtures.py

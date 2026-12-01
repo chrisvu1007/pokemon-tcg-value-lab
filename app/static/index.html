@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#141825">
+  <title>TCG Value Lab</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script type="module" src="/static/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="frame header-inner">
+      <a class="brand" href="/" aria-label="TCG Value Lab home"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>TCG Value Lab</a>
+      <nav aria-label="Documentation"><a href="/methodology">Methodology</a><a href="/docs">API docs <span aria-hidden="true">↗</span></a></nav>
+    </div>
+  </header>
+  <main class="frame">
+    <section class="intro" aria-labelledby="title">
+      <div>
+        <span id="mode" class="mode" hidden></span>
+        <h1 id="title">Competitive value</h1>
+        <p>Pokémon TCG card usage, tournament performance, and observed market prices.</p>
+      </div>
+      <div class="refresh"><span>Last refresh</span><strong id="refresh-time">—</strong></div>
+    </section>
+    <form id="filters" class="filters" aria-label="Tournament cohort filters">
+      <label>From (UTC)<input type="date" name="start"></label>
+      <label>Until (exclusive)<input type="date" name="end"></label>
+      <label>Format<select name="format"><option value="STANDARD">Standard</option><option value="EXPANDED">Expanded</option></select></label>
+      <label>Archetype<input name="archetype" list="archetype-options" placeholder="All archetypes" maxlength="160"><datalist id="archetype-options"></datalist></label>
+      <label>Min. support<input name="min_support" type="number" min="1" max="100000" step="1"></label>
+      <div class="filter-actions"><button class="primary" type="submit">Apply filters</button><button type="reset" class="quiet">Reset</button></div>
+    </form>
+    <section class="metrics" aria-label="Cohort coverage">
+      <article><span>Tournaments</span><strong id="tournaments">—</strong><small id="events-note">Selected format and dates</small></article>
+      <article><span>Valid decks</span><strong id="valid-decks">—</strong><small id="decks-note">60-card lists</small></article>
+      <article><span>Card mapping</span><strong id="mapping">—</strong><small id="mapping-note">Resolved references</small></article>
+      <article><span>Price coverage</span><strong id="coverage">—</strong><small id="price-note">Mapped identities</small></article>
+    </section>
+    <details class="quality">
+      <summary>Coverage and refresh details</summary>
+      <p id="quality-body">Loading cohort details…</p>
+      <ul id="quality-issues"></ul>
+    </details>
+    <section id="results" class="results" aria-labelledby="results-title">
+      <div class="results-bar">
+        <nav id="views" aria-label="Analytics views">
+          <button type="button" data-view="rankings" aria-pressed="true">Value rankings</button>
+          <button type="button" data-view="cards" aria-pressed="false">All cards</button>
+          <button type="button" data-view="decks" aria-pressed="false">Deck budgets</button>
+          <button type="button" data-view="events" aria-pressed="false">Tournaments</button>
+        </nav>
+        <a id="csv" class="outline" download="tcg-value-rankings.csv" hidden>Download CSV <span aria-hidden="true">↓</span></a>
+      </div>
+      <div class="section-heading">
+        <div><h2 id="results-title">Card value rankings</h2><p id="description">Usage per dollar among cards with fresh, eligible prices.</p></div>
+        <div id="view-controls" class="view-controls"></div>
+      </div>
+      <div id="archetypes" hidden></div>
+      <p id="status" class="status" role="status" aria-live="polite">Loading tournament analytics…</p>
+      <div id="table-wrap" class="table-wrap" tabindex="0" aria-label="Analytics results" hidden><table id="table"></table></div>
+      <div id="pagination" class="pagination" hidden>
+        <span id="page-info"></span>
+        <div><button id="previous" type="button" class="outline">Previous</button><button id="next" type="button" class="outline">Next</button></div>
+      </div>
+    </section>
+    <footer><div id="sources" aria-label="Data sources"></div><p>Descriptive tournament associations. Prices exclude shipping, taxes, and fees.</p></footer>
+  </main>
+  <dialog id="detail" aria-labelledby="detail-title">
+    <div class="dialog-bar"><h2 id="detail-title">Details</h2><form method="dialog"><button class="outline" aria-label="Close details">Close</button></form></div>
+    <div id="detail-content" class="detail-content"></div>
+  </dialog>
+</body>
+</html>
+

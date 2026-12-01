@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Methodology · TCG Value Lab</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="masthead"><div class="frame header-inner"><a class="brand" href="/">TCG Value Lab</a><nav aria-label="Documentation"><a href="/docs">API docs</a></nav></div></header>
+  <main class="frame methodology">
+    <h1>Methodology</h1>
+    <h2>Tournament cohort</h2>
+    <p>Filters select public completed physical-rules Pokémon TCG events by format and an inclusive start and exclusive end in UTC. The denominator includes every eligible entry with a single valid 60-card deck. Unresolved cards still count toward deck size. Live events come from Limitless Play and largely represent online community competition. Decklist availability and event filters affect which decks are visible.</p>
+    <h2>Usage and match records</h2>
+    <p>Usage is the share of eligible decks containing an identity. Only reviewed gameplay-equivalent reprints share an identity. Match win rate divides the included entries’ wins by their wins plus losses and reports ties separately. These entry records describe an association. Top-K rates include known placings from events reporting at least twice K participants.</p>
+    <h2>Usage per dollar</h2>
+    <p><code>score = (100 × usage rate) ÷ max(reference price, price floor)</code></p>
+    <p>Scores measure percentage points of deck inclusion per USD. The floor defaults to $0.10. The ranking requires the selected minimum support and a fresh eligible observation. Basic Energy is excluded by default. Prices reflect the selected as-of time and can differ from prices during the tournament.</p>
+    <h2>Price selection and history</h2>
+    <p>When gameplay equivalence and available format legality support it, the reference uses the lowest ordinary market observation across reviewed English printings. Otherwise it uses the exact printing where identifiable. A normal variant takes priority over standard holo within each printing. The app displays distinct points by printing and variant, with gaps on dates without observations.</p>
+    <h2>Replacement cost</h2>
+    <p>The known subtotal adds available reference prices for the copies in a deck. A complete estimate requires a valid price for all 60 copies. Archetype medians use complete estimates. Prices exclude shipping, taxes, and fees.</p>
+  </main>
+</body>
+</html>
+

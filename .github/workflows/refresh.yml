@@ -1,0 +1,33 @@
+name: Refresh persistent database
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 10 * * *"
+permissions:
+  contents: read
+concurrency:
+  group: tcg-production-host
+  cancel-in-progress: false
+
+jobs:
+  disabled:
+    if: vars.ENABLE_REMOTE_REFRESH != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Remote refresh is disabled by repository configuration."
+  refresh:
+    if: vars.ENABLE_REMOTE_REFRESH == 'true' && github.ref == 'refs/heads/main'
+    environment: production-refresh
+    runs-on: ${{ vars.REMOTE_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - env:
+          REMOTE_SSH_HOST: ${{ vars.REMOTE_SSH_HOST }}
+          REMOTE_SSH_USER: ${{ vars.REMOTE_SSH_USER }}
+          REMOTE_SSH_KEY: ${{ secrets.REMOTE_SSH_KEY }}
+          REMOTE_SSH_KNOWN_HOSTS: ${{ secrets.REMOTE_SSH_KNOWN_HOSTS }}
+        run: bash .github/scripts/remote.sh refresh
+

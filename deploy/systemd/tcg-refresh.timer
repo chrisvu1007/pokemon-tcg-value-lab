@@ -1,0 +1,12 @@
+[Unit]
+Description=Refresh the persistent TCG Value Lab database daily
+
+[Timer]
+OnCalendar=*-*-* 10:17:00 UTC
+Persistent=true
+RandomizedDelaySec=120
+Unit=tcg-refresh.service
+
+[Install]
+WantedBy=timers.target
+
