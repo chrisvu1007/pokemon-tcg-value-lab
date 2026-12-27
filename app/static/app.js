@@ -535,6 +535,7 @@ async function showCard(id) {
     if (signal.aborted) return;
     const row = identity.data.stats;
     node("detail-title").textContent = row.display_name;
+    container.append(cardName("Card artwork and history",{identity_id:id,quantity:1},identity.filters));
     container.append(
       el("p", fmt(row.decks_with_card) + " of " + fmt(identity.cohort.valid_decks) + " decks · " + pct(row.usage_rate)
         + " usage · " + fmt(row.copies_total) + " copies"),

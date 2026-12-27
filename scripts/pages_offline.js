@@ -54,6 +54,7 @@ export async function demoFetch(url, options={}) {
   const {pathname,searchParams} = new URL(url,location.href);
   const key = pathname.replace(/^\/api\/v1\//,"");
   const data = structuredClone(snapshot[key]);
+  if (key.startsWith("cards/") && data && !data.filters) data.filters = snapshot.recommendations.filters;
   if (!data) return new Response(null,{status:404});
   if (key === "recommendations") rank(data,searchParams,JSON.parse(options.body || "{}"));
   if (key.endsWith("/prices")) {

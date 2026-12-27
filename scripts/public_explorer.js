@@ -11,6 +11,10 @@ const cards = snapshot["collection/cards"].cards.map(card=>{
   return {...card, usage, decks:stats.decks_with_card, price:price ? Number(price.amount) : null,
     value:price ? usage / Math.max(Number(filters.price_floor_usd),Number(price.amount)) : null};
 });
+const observed = cards.filter(c=>c.price!=null).length;
+const last = cohort.latest_price_observed_at;
+if (last) document.querySelector("#period").textContent +=
+  " · Latest price observation " + last.slice(0,10) + " · " + observed + " priced cards";
 function render(){
   const key = sort.value;
   const rows = cards.filter(c=>c[key]!=null && (c.name+" "+c.code).toLowerCase().includes(query.value.trim().toLowerCase()))

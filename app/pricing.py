@@ -69,7 +69,7 @@ def save_quotes(session, provider, printing_id, points, now, age, *, failed=Fals
     return attempt.outcome, inserted
 
 
-def _queue(rows, now, age):
+def _queue(rows, now, age, *, daily=False):
     # New work is FIFO by first tournament use. After a full freshness
     # interval, retries compete by age even with a one-request budget.
     first, repeats = [], []
@@ -80,7 +80,12 @@ def _queue(rows, now, age):
             continue
         elif row.attempted.date() == now.date() and row.retry_at is None:
             continue
-        elif row.retry_at or not row.valid_at or row.valid_at <= now - age + timedelta(days=1):
+        elif (
+            daily
+            or row.retry_at
+            or not row.valid_at
+            or row.valid_at <= now - age + timedelta(days=1)
+        ):
             repeats.append(row)
     aged = [r for r in repeats if r.attempted <= now - age]
     ordinary = [r for r in repeats if r.attempted > now - age]
@@ -168,7 +173,12 @@ def prices(run: Run, catalog: dict, *, deck_ids: list[int] | None = None) -> Non
     capacity = daily_calls * batch_size
     counts["price_missing_crosswalk"] = counts["price_printings"] - len(rows)
     reused = [catalog[r.id] for r in rows if r.id in catalog]
-    due = _queue([r for r in rows if r.id not in catalog], now, age)
+    # Daily sampling is independent of the quote's eligibility window.
+    # Private on-demand quotes remain limited to missing coverage.
+    daily = config.price_collect_daily and deck_ids is None
+    due = _queue([r for r in rows if r.id not in catalog], now, age, daily=daily)
+    if daily:
+        counts["price_daily_sample_shortfall"] = max(0, len(rows) - capacity)
     if deck_ids is not None:
         # Finish earlier candidates first under a shared cap. Shared printings
         # occur once even if all twenty lists use them.

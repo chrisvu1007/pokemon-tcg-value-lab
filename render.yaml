@@ -1,0 +1,25 @@
+# Public reads only. See docs/cloud.md for the database and initial import.
+services:
+  - type: web
+    name: pokemon-tcg-value-lab
+    runtime: docker
+    plan: free
+    autoDeployTrigger: "off"
+    healthCheckPath: /health/ready
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: APP_ENV
+        value: production
+      - key: DATA_MODE
+        value: live
+      - key: ALLOW_DECK_QUOTES
+        value: "false"
+      - key: PAGES_ORIGIN
+        value: https://chrisvu1007.github.io
+      - key: READ_DATABASE_URL
+        sync: false
+      - key: ENABLE_PUBLIC_LIVE_DATA
+        sync: false
+      - key: PRICE_PROVIDER
+        sync: false

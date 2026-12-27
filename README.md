@@ -10,6 +10,12 @@ The **December 27, 2026 snapshot** covers 1,785 valid decks and 778 searchable c
 
 ![Tournament spotlight with real Pokémon cards](docs/spotlight.png)
 
+### Phase 2 · Price history and cloud setup
+
+The [public explorer](https://chrisvu1007.github.io/tcg/explorer.html) compares the last recorded price on each UTC date for the same printing, variant and market. It shows 7-, 30- and 60-day percentage changes only when both dates are available. Missing dates stay blank. My Collection reports an exact-printing reference subtotal with the number of priced copies.
+
+The current site uses a dated snapshot. The [cloud setup](docs/cloud.md) connects the full Pages client to a read-only API. A separate [scheduled collector](docs/cloud-refresh.md) writes observations to PostgreSQL. The cloud jobs stay disabled until configured. The [local daily profile](docs/local-refresh.md) can sample cards daily while the existing quote eligibility window remains seven days.
+
 ### Refresh GitHub Pages
 
 Run `python scripts/build_snapshot.py --port 18165 --out exports/public-tcg` against the local live API. Use a new output directory, review the public data and replace the portfolio repository’s `tcg/` contents with that directory. Only the static output belongs on Pages. The default Docker stack and `build_pages.py` use test fixtures for local development and CI.

@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -84,6 +85,13 @@ def create_app(config: Settings | None = None, *, engine: Engine | None = None) 
         config.app_env == "local" and config.data_mode == "live" and config.allow_deck_quotes
     )
     app = FastAPI(title="Pokémon TCG Value Lab", version="0.1.0", docs_url=None, redoc_url=None)
+    if config.app_env == "production" and config.data_mode == "live" and config.pages_origin:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=[config.pages_origin],
+            allow_methods=["GET", "POST"],
+            allow_headers=["Content-Type"],
+        )
     app.mount("/static", StaticFiles(directory=STATIC, check_dir=False), name="static")
 
     def database() -> Iterator[Session]:
@@ -212,8 +220,21 @@ def create_app(config: Settings | None = None, *, engine: Engine | None = None) 
         return FileResponse(STATIC / "recommend.html")
 
     @app.get("/api/v1/collection/cards")
-    def collection_cards(session: Db) -> dict:
-        return {"mode": config.data_mode, "cards": catalog(session)[0]}
+    def collection_cards(session: Db, filters: Params) -> dict:
+        quotes = {}
+        if filters.price_provider != "none":
+            rows = q.rows(
+                session,
+                q.COHORT_PRICING
+                + """
+                SELECT p.provider_card_id, f.amount
+                FROM fresh_prices f JOIN card_printings p ON f.printing_id=p.id
+                WHERE f.variant_rank=1
+                """,
+                filters.sql_params(),
+            )
+            quotes = {row["provider_card_id"]: str(row["amount"]) for row in rows}
+        return {"mode": config.data_mode, "cards": catalog(session)[0], "quotes": quotes}
 
     @app.post("/api/v1/recommendations", response_model=s.Result[s.Shortlist])
     @app.get("/api/v1/recommendations", response_model=s.Result[s.Shortlist])

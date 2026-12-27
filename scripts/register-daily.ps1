@@ -31,6 +31,6 @@ $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances 
 $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) `
     -LogonType Interactive -RunLevel Limited
 Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings `
-    -Principal $principal -Description 'Private Standard tournament sample and backfill. Five events, 50 catalog requests maximum. Pricing off.' |
+    -Principal $principal -Description 'Private Standard tournament sample and backfill. Five events, 50 catalog requests maximum. Daily price sampling, 900 calls maximum.' |
     Select-Object TaskName, State
 Get-ScheduledTaskInfo -TaskName $name | Select-Object NextRunTime, LastTaskResult

@@ -28,11 +28,11 @@ function Invoke-SimulatedDocker {
     }
     if ($env:MAX_TOURNAMENTS -or $env:PRICE_PROVIDER) { throw 'Leaked shell override' }
     foreach ($item in @('MAX_TOURNAMENTS=5','RECENT_TOURNAMENTS=2','MAX_PAGES=2',
-            'CATALOG_MAX_CALLS=50','MAX_PRICE_CALLS=900','PRICE_PROVIDER=tcgdex','ENABLE_PUBLIC_LIVE_DATA=false')) {
+            'CATALOG_MAX_CALLS=50','MAX_PRICE_CALLS=900','PRICE_PROVIDER=tcgdex','PRICE_COLLECT_DAILY=true','ENABLE_PUBLIC_LIVE_DATA=false')) {
         if (-not $cmd.Contains("-e $item ")) { throw "Missing $item" }
     }
     if ($cmd.EndsWith('bootstrap tcg refresh --dry-run')) {
-        $plan = '{"mode":"live","app_env":"local","format":"STANDARD","price_provider":"tcgdex","max_tournaments":5,"recent_tournaments":2,"max_pages":2,"catalog_max_calls":50,"max_price_calls":900}'
+        $plan = '{"mode":"live","app_env":"local","format":"STANDARD","price_provider":"tcgdex","max_tournaments":5,"recent_tournaments":2,"max_pages":2,"catalog_max_calls":50,"max_price_calls":900,"price_collect_daily":true}'
         if ($simulation.wrongPricing) { return $plan.Replace('"tcgdex"', '"none"') }
         return $plan
     }

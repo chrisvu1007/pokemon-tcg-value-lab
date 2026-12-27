@@ -33,7 +33,7 @@ def snapshot(client):
     cards = collection["cards"]
     ids = {c["id"] for c in cards}
     ids.update(c["identity_id"] for p in picks.values() for c in p["items"] if c["identity_id"])
-    start = date.fromisoformat(report["filters"]["price_as_of"][:10]) - timedelta(days=59)
+    start = date.fromisoformat(report["filters"]["price_as_of"][:10]) - timedelta(days=60)
     data = {"collection/cards": collection, "recommendations": report}
 
     def profile(i):
@@ -55,15 +55,6 @@ def snapshot(client):
     with ThreadPoolExecutor(4) as pool:
         for pair in pool.map(profile, sorted(ids)):
             data.update(pair)
-    # These promo scans are absent from the TCGdex catalog.
-    for card in cards:
-        if card["code"] in {"mep-046", "mep-052", "mep-086"} and not card["image_url"]:
-            number = card["code"].split("-")[1]
-            url = f"https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/MEP/MEP_{number}_R_EN.png"
-            card["image_url"] = url
-            for printing in data[f"cards/{card['id']}"]["data"]["printings"]:
-                if printing["provider_card_id"] == card["code"]:
-                    printing["image_url"] = url
     usage = get("rankings/usage", limit=100, min_support=1)
     usage["data"] = [row for row in usage["data"] if row["id"] in ids]
     data["rankings/usage"] = usage

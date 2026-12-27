@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     price_provider: PriceProvider | None = None
     allow_deck_quotes: bool = False
     price_currency: Literal["USD"] = "USD"
+    price_collect_daily: bool = False
     price_max_age_days: int = Field(default=7, ge=1, le=365)
     price_floor: Decimal = Field(default=Decimal("0.10"), gt=0, le=100)
     request_timeout: float = Field(default=12, gt=0, le=60)
@@ -59,6 +60,7 @@ class Settings(BaseSettings):
     justtcg_batch_size: int = Field(default=20, ge=1, le=20)
     justtcg_import_history: bool = False
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    pages_origin: Literal["https://chrisvu1007.github.io"] | None = None
     enable_public_live_data: bool = False
     config_dir: Path = ROOT / "config"
 

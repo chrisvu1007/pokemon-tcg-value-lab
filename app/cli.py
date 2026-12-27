@@ -370,6 +370,7 @@ def main(argv: list[str] | None = None) -> int:
                         "max_tournaments": config.max_tournaments,
                         "recent_tournaments": config.recent_tournaments,
                         "price_provider": config.provider,
+                        "price_collect_daily": config.price_collect_daily,
                         "max_price_calls": config.max_price_calls,
                     },
                     indent=2,

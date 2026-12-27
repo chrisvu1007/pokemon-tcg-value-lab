@@ -6,6 +6,8 @@ import {resolve} from "node:path";
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PACKAGE || "playwright");
 const deployed = process.argv[2] === "--live";
 const base = deployed ? "https://chrisvu1007.github.io/tcg/" : "http://127.0.0.1/tcg/";
+const cloud = process.env.TCG_API_ORIGIN;
+if (cloud) assert.match(cloud,/^https:\/\/[a-z0-9-]+\.onrender\.com$/);
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
 try {
   const page = await browser.newPage();
@@ -19,6 +21,7 @@ try {
     if (deployed && route.request().resourceType() === "image" &&
         ["https://assets.tcgdex.net","https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com"].includes(new URL(url).origin))
       return route.continue();
+    if (deployed && cloud && url.startsWith(cloud+"/api/v1/")) return route.continue();
     if(!url.startsWith(base)) { errors.push(url); return route.abort(); }
     if(deployed) return route.continue();
     const file = url.slice(base.length).split("?")[0] || "index.html";
@@ -46,6 +49,7 @@ try {
   }
   await page.click("#add-card button");
   await page.getByText("1 copy",{exact:true}).waitFor();
+  if (deployed) await page.locator("#owned-items p").filter({hasText:"of 1 copies priced"}).waitFor();
   await page.locator(".intro a").click();
   await page.getByText(/Choose your filters/).waitFor();
   await page.click("#search button[type=submit]");
@@ -63,7 +67,12 @@ try {
   }
   await page.locator('.site nav a').last().click();
   await page.locator("tbody tr").first().waitFor();
+  if (cloud) {
+    await page.locator("#table tbody tr:first-child button").first().click();
+    await page.locator("dialog .preview-name").first().waitFor();
+  }
   if (deployed) await checkPreview();
+  if (cloud) await page.keyboard.press("Escape");
   await page.locator(".guide").click();
   await page.locator(".methodology").waitFor();
   await page.locator(".wordmark").click();

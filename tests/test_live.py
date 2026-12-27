@@ -194,6 +194,54 @@ def test_prices_rotate_across_days(private, monkeypatch):
         assert conn.scalar(text("SELECT count(*) FROM price_observations")) == len(calls) == 25
 
 
+def test_daily_prices_keep_validity_skip_duplicates_and_leave_gaps(private, monkeypatch):
+    engine, config = private
+    config = config.model_copy(update={"price_collect_daily": True})
+    seed_printings(engine, config, 1)
+    calls = []
+
+    def respond(self, method, path, **kwargs):
+        calls.append(path)
+        # A new observation is legitimate even when the provider timestamp is unchanged.
+        result = quote(path.split("/")[-1]).json()
+        result["pricing"]["tcgplayer"]["updated"] = START.isoformat()
+        return httpx.Response(200, json=result)
+
+    monkeypatch.setattr(httpx.Client, "request", respond)
+    for day in (0, 1, 3):
+        Clock.now_utc = START + timedelta(days=day)
+        counts = run_ingest(engine, config, "prices")["counts"]
+        assert counts["price_newly_priced"] == counts["price_requests"] == 1
+        assert counts["price_daily_sample_shortfall"] == 0
+        Clock.now_utc += timedelta(hours=1)
+        assert run_ingest(engine, config, "prices")["counts"]["price_requests"] == 0
+    assert len(calls) == 3
+    with engine.connect() as conn:
+        days = conn.scalars(text("SELECT snapshot_day FROM price_observations ORDER BY 1")).all()
+    assert days == [(START + timedelta(days=day)).date() for day in (0, 1, 3)]
+
+
+def test_daily_prices_rotate_under_cap_and_preserve_retry_delay(private, monkeypatch):
+    engine, config = private
+    config = config.model_copy(update={"price_collect_daily": True, "max_price_calls": 1})
+    seed_printings(engine, config, 3)
+    calls = []
+
+    def respond(self, method, path, **kwargs):
+        calls.append(path.split("/")[-1])
+        return quote(calls[-1], priced=calls[-1] != "sv01-1")
+
+    monkeypatch.setattr(httpx.Client, "request", respond)
+    for hour in (0, 12, 13, 14, 24, 25, 26, 36, 37, 38):
+        Clock.now_utc = START + timedelta(hours=hour)
+        counts = run_ingest(engine, config, "prices")["counts"]
+        assert counts["price_requests"] <= 1
+        assert counts["price_daily_sample_shortfall"] == 2
+    # The first miss defers for 24 hours even though UTC midnight intervenes.
+    # After a second miss it defers for 48 hours while successful cards rotate.
+    assert calls == ["sv01-1", "sv01-2", "sv01-3", "sv01-1", "sv01-2", "sv01-3"]
+
+
 def listing(i, starts=START - timedelta(days=1)):
     return dict(id=str(i), date=starts.isoformat(), game="PTCG", format="STANDARD", players=8)
 

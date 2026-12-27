@@ -1,7 +1,8 @@
+import {cardName,promoScan} from "./preview.js";
 const byId = id => document.getElementById(id);
 const search = byId("card-query"), choice = byId("card-choice"), qty = byId("card-qty");
 const enabled = byId("use-owned"), note = byId("save-note");
-let storageKey, saved = {}, options = [], lookup = new Map(), notify = () => {};
+let quotes = {}, storageKey, saved = {}, options = [], lookup = new Map(), notify = () => {};
 
 export function inventory() {
   return enabled.checked ? {...saved} : {};
@@ -15,11 +16,12 @@ function element(tag, text) {
 
 function thumbnail(item) {
   const {card, code} = item;
-  if (!card.image_url?.startsWith("https://assets.tcgdex.net/")) return null;
+  const promo = promoScan(code);
+  if (!promo && !card.image_url?.startsWith("https://assets.tcgdex.net/")) return null;
   const [set, number] = code.split("-");
-  const url = /^(me|sv)[a-z0-9.]+$/.test(set) && /^[a-zA-Z0-9]+$/.test(number)
+  const url = promo || (/^(me|sv)[a-z0-9.]+$/.test(set) && /^[a-zA-Z0-9]+$/.test(number)
     ? "https://assets.tcgdex.net/en/" + set.slice(0,2) + "/" + set + "/" + number
-    : card.image_url;
+    : card.image_url);
   const img = new Image();
   img.alt = item.title;
   img.referrerPolicy = "no-referrer";
@@ -39,6 +41,7 @@ function preview() {
   const {card} = data;
   const art = thumbnail(data);
   if (art) match.append(art);
+  match.append(cardName("Card history",{identity_id:card.id,quantity:1},{}));
   const other = card.prints.filter(p => p.code !== data.code).map(p => p.label);
   match.append(element("span", data.title + (other.length ? " · Also counts as " + other.join(", ") : "")));
 }
@@ -65,10 +68,14 @@ function filter() {
 function render() {
   const list = byId("owned-items");
   list?.replaceChildren();
-  let total = 0;
+  let total = 0, priced = 0, cents = 0;
   for (const [code,n] of Object.entries(saved)) {
     total += n;
     if (!list) continue;
+    if (quotes[code] != null) {
+      cents += n * Math.round(100*Number(quotes[code]));
+      priced += n;
+    }
     const name = lookup.get(code).title;
     const row = element("div","");
     row.className = "owned-line";
@@ -96,6 +103,11 @@ function render() {
     row.append(picture,title,input,remove);
     list.append(row);
   }
+  if (total && list) {
+    list.prepend(element("p", (priced ? "$"+(cents/100).toFixed(2)+" reference subtotal" :
+      "No exact printing quotes") + " · " + priced + " of " + total +
+      " copies priced · Unpriced copies excluded."));
+  }
   if (!total && list) {
     list.append(element("p","Your collection is empty. Search above to add your first card."));
   }
@@ -118,7 +130,8 @@ export async function initCollection(onChange) {
   try {
     const response = await fetch("/api/v1/collection/cards");
     if (!response.ok) throw Error();
-    const {cards,mode} = await response.json();
+    const {cards,mode,quotes:prices} = await response.json();
+    quotes = prices || {};
     storageKey = "tcg-owned-v1-" + mode;
     options = cards.flatMap(card => card.prints.map(({code,label}) => ({
       card, code, title: card.name + " · " + label,

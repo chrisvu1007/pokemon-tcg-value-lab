@@ -1,4 +1,4 @@
-"""Export the isolated synthetic fixture as a static Pages application."""
+"""Build GitHub Pages from test fixtures, a dated snapshot or a read-only API."""
 
 import argparse
 import json
@@ -50,7 +50,7 @@ def build(port, out):
     publish(out, data, explorer)
 
 
-def publish(out, data, explorer=None):
+def publish(out, data=None, explorer=None, *, api_origin=None):
     public = explorer is None
     out.mkdir(parents=True, exist_ok=False)
 
@@ -58,14 +58,18 @@ def publish(out, data, explorer=None):
         clean = "\n".join(line.rstrip() for line in value.splitlines()).rstrip() + "\n"
         (out / name).write_text(clean, encoding="utf8")
 
-    filename = "snapshot.js" if public else "fixture.js"
-    write(filename, "export default " + json.dumps(data, ensure_ascii=True) + ";\n")
-    write(
-        "offline.js",
-        (ROOT / "scripts/pages_offline.js")
-        .read_text(encoding="utf8")
-        .replace("fixture.js", filename),
-    )
+    if api_origin:
+        if not re.fullmatch(r"https://[a-z0-9][a-z0-9-]*[.]onrender[.]com", api_origin):
+            raise ValueError("Use the HTTPS origin of the Render service")
+    else:
+        filename = "snapshot.js" if public else "fixture.js"
+        write(filename, "export default " + json.dumps(data, ensure_ascii=True) + ";\n")
+        write(
+            "offline.js",
+            (ROOT / "scripts/pages_offline.js")
+            .read_text(encoding="utf8")
+            .replace("fixture.js", filename),
+        )
     for name in (
         "site.css",
         "styles.css",
@@ -76,9 +80,14 @@ def publish(out, data, explorer=None):
         "site.js",
         "recommend.js",
         "preview.js",
-    ):
+        "history.js",
+    ) + (("app.js",) if api_origin else ()):
         src = (STATIC / name).read_text(encoding="utf8")
-        if "fetch(" in src:
+        if api_origin:
+            src = src.replace('"/api/v1', '"' + api_origin + "/api/v1").replace(
+                "Private data", "Tournament data"
+            )
+        elif "fetch(" in src:
             src = 'import {demoFetch as fetch} from "./offline.js";\n' + src
         if name == "site.js":
             src = src.replace(
@@ -96,30 +105,16 @@ def publish(out, data, explorer=None):
             src = src.replace("Private data", "Public snapshot").replace(
                 "Synthetic demo", "Snapshot"
             )
-            src = src.replace(
-                '?.startsWith("https://assets.tcgdex.net/")',
-                r"?.match(/^https:\/\/(assets\.tcgdex\.net\/|limitlesstcg\.nyc3\.cdn\.digitaloceanspaces\.com\/tpci\/MEP\/)/)",
-            )
-            if name == "collection.js":
-                src = src.replace(
-                    "const url = /",
-                    'const url = card.image_url.endsWith(".png") ? card.image_url : /',
-                )
-                src = (
-                    'import {cardName} from "./preview.js";\nimport snapshot from "./snapshot.js";\n'
-                    + src
-                )
-                src = src.replace(
-                    "if (art) match.append(art);",
-                    """if (art) match.append(art);
-  match.append(cardName("Card history", {identity_id:card.id,quantity:1},
-    snapshot.recommendations.filters));""",
-                )
         write(name, src)
-    for name in ("menu", "collection", "recommend", "methodology"):
+    for name in ("menu", "collection", "recommend", "methodology") + (
+        ("index",) if api_origin else ()
+    ):
         page = (STATIC / (name + ".html")).read_text(encoding="utf8")
         page = page.replace("/static/", "./")
         page = re.sub(r'href="/(\w+)', r'href="\1.html', page)
+        if api_origin:
+            write({"menu": "index", "index": "explorer"}.get(name, name) + ".html", page)
+            continue
         if public:
             stamp = data["recommendations"]["filters"]["price_as_of"][:10]
             page = page.replace("Championship spotlight", "Tournament spotlight").replace(
@@ -146,6 +141,8 @@ def publish(out, data, explorer=None):
                 "<h1>Methodology</h1><p>This public demo uses three fictional events and 12 valid decks. The following describes the full application.</p>",
             )
         write("index.html" if name == "menu" else name + ".html", page)
+    if api_origin:
+        return
     if public:
         for ext in ("html", "js"):
             write(
@@ -166,5 +163,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--out", type=Path, default=ROOT / "exports/tcg")
+    parser.add_argument("--api-origin", help="Build the full Pages client for an HTTPS Render API")
     args = parser.parse_args()
-    build(args.port, args.out)
+    if args.api_origin:
+        publish(args.out, api_origin=args.api_origin)
+    else:
+        build(args.port, args.out)

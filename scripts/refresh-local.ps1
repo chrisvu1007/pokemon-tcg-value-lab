@@ -50,7 +50,7 @@ try {
             throw 'Daily profile requires the private project'
         }
         $options += @('-e','MAX_TOURNAMENTS=5','-e','RECENT_TOURNAMENTS=2',
-            '-e','MAX_PAGES=2','-e','CATALOG_MAX_CALLS=50','-e','MAX_PRICE_CALLS=900','-e','PRICE_PROVIDER=tcgdex',
+            '-e','MAX_PAGES=2','-e','CATALOG_MAX_CALLS=50','-e','MAX_PRICE_CALLS=900','-e','PRICE_PROVIDER=tcgdex','-e','PRICE_COLLECT_DAILY=true',
             '-e','ENABLE_PUBLIC_LIVE_DATA=false')
     }
     $options += @('bootstrap','tcg','refresh')
@@ -62,7 +62,7 @@ try {
         if ($check.mode -ne 'live' -or $check.app_env -ne 'local' -or
             $check.format -ne 'STANDARD' -or $check.price_provider -ne 'tcgdex' -or
             $check.max_tournaments -ne 5 -or $check.max_pages -ne 2 -or
-            $check.recent_tournaments -ne 2 -or $check.catalog_max_calls -ne 50 -or $check.max_price_calls -ne 900) {
+            $check.recent_tournaments -ne 2 -or $check.catalog_max_calls -ne 50 -or $check.max_price_calls -ne 900 -or $check.price_collect_daily -ne $true) {
             throw 'Daily settings differ'
         }
         if (-not $Execute) { $plan; exit 0 }

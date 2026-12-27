@@ -3,25 +3,39 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "17 10 * * *"
+    - cron: "17 4,16,22 * * *"
 permissions:
   contents: read
-concurrency:
-  group: tcg-production-host
-  cancel-in-progress: false
 
 jobs:
   disabled:
-    if: vars.ENABLE_REMOTE_REFRESH != 'true'
+    if: >-
+      github.event.schedule != '17 4,16,22 * * *' &&
+      vars.ENABLE_REMOTE_REFRESH != 'true' && vars.ENABLE_CLOUD_REFRESH != 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Report disabled automation
         run: |
           echo "## Remote refresh disabled" >> "$GITHUB_STEP_SUMMARY"
           echo "No database connection or data movement. Verify ingestion in the local status report." >> "$GITHUB_STEP_SUMMARY"
+  conflict:
+    if: vars.ENABLE_REMOTE_REFRESH == 'true' && vars.ENABLE_CLOUD_REFRESH == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::error::Choose either SSH or cloud refresh. Both writers are disabled."
+          exit 1
+
   refresh:
-    if: vars.ENABLE_REMOTE_REFRESH == 'true' && github.ref == 'refs/heads/main'
+    if: >-
+      github.event.schedule != '17 4,16,22 * * *' &&
+      vars.ENABLE_REMOTE_REFRESH == 'true' && vars.ENABLE_CLOUD_REFRESH != 'true' &&
+      github.ref == 'refs/heads/main'
     environment: production-refresh
     runs-on: ${{ vars.REMOTE_RUNNER || 'ubuntu-latest' }}
+    concurrency:
+      group: tcg-production-host
+      cancel-in-progress: false
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -34,3 +48,79 @@ jobs:
           REMOTE_SSH_KNOWN_HOSTS: ${{ secrets.REMOTE_SSH_KNOWN_HOSTS }}
         run: bash .github/scripts/remote.sh refresh
 
+  cloud:
+    if: >-
+      github.ref == 'refs/heads/main' && vars.ENABLE_REMOTE_REFRESH != 'true' &&
+      vars.ENABLE_CLOUD_REFRESH == 'true' &&
+      (github.event.schedule != '17 4,16,22 * * *' ||
+       (vars.ENABLE_CLOUD_PRICES == 'true' && vars.ENABLE_CLOUD_PRICE_BATCHES == 'true'))
+    environment: cloud-refresh
+    runs-on: ubuntu-latest
+    concurrency:
+      group: tcg-production-host
+      cancel-in-progress: false
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.12.14"
+      - run: python -m pip install --no-deps -r requirements.lock
+      - name: Refresh Standard data and summarize coverage
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          LIMITLESS_API_KEY: ${{ secrets.LIMITLESS_API_KEY }}
+          APP_ENV: production
+          DATA_MODE: live
+          ENABLE_PUBLIC_LIVE_DATA: ${{ vars.ENABLE_PUBLIC_LIVE_DATA }}
+          PRICE_PROVIDER: ${{ vars.ENABLE_CLOUD_PRICES == 'true' && 'tcgdex' || 'none' }}
+          PRICE_COLLECT_DAILY: ${{ vars.ENABLE_CLOUD_PRICES == 'true' }}
+          OPERATION: ${{ github.event.schedule == '17 4,16,22 * * *' && 'prices' || 'refresh' }}
+          MAX_PAGES: "2"
+          MAX_TOURNAMENTS: "5"
+          RECENT_TOURNAMENTS: "2"
+          CATALOG_MAX_CALLS: "50"
+          MAX_PRICE_CALLS: "100"
+        shell: python
+        run: |
+          import os
+          from sqlalchemy.engine import make_url
+          from app.config import Settings
+          from app.db import engine_for
+          from app.ingest import run_ingest
+
+          try:
+              url = make_url(os.environ["DATABASE_URL"])
+              if (not url.host or not url.database or not url.username or
+                      url.query.get("sslmode") != "verify-full" or
+                      url.query.get("sslrootcert") != "system" or
+                      "-pooler." in url.host):
+                  raise ValueError()
+              config = Settings(_env_file=None)
+          except Exception:
+              raise SystemExit("Check the direct writer URL, TLS settings and live data opt-in.")
+
+          operation = os.environ["OPERATION"]
+          if operation == "prices" and config.provider != "tcgdex":
+              raise SystemExit("Price collection is disabled.")
+          engine = engine_for(config)
+          try:
+              result = run_ingest(engine, config, operation)
+          except Exception as exc:
+              raise SystemExit(f"Refresh failed ({type(exc).__name__}). Check the stored run.") from None
+          finally:
+              engine.dispose()
+
+          counts = result["counts"]
+          status = result["status"]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf8") as summary:
+              print(f"## Standard {operation} #{result['run_id']} · {status}", file=summary)
+              for name in ("inserted_prices", "price_remaining", "window_incomplete", "errors"):
+                  print(f"- {name}: {counts.get(name, 0)}", file=summary)
+          if status == "failed" or counts.get("errors"):
+              raise SystemExit("Ingestion reported errors. Inspect the stored run before retrying.")
+          if status == "partial":
+              print("::warning::Partial coverage. Pending work carries over to the next run.")
