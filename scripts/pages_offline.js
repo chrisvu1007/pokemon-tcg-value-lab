@@ -1,10 +1,10 @@
-// Browser-only adapter for the six synthetic compositions. No upstream requests.
-import fixture from "./fixture.js";
+// Browser-only adapter for exported lists and card profiles.
+import snapshot from "./fixture.js";
 
 function rank(report, params, owned) {
   const data = report.data;
   const stock = new Map();
-  for (const card of fixture["collection/cards"].cards) {
+  for (const card of snapshot["collection/cards"].cards) {
     stock.set(card.id,card.prints.reduce((n,p)=>n+(owned[p.code] || 0),0));
   }
   const support = Number(params.get("min_support") || report.filters.min_support);
@@ -53,7 +53,7 @@ function rank(report, params, owned) {
 export async function demoFetch(url, options={}) {
   const {pathname,searchParams} = new URL(url,location.href);
   const key = pathname.replace(/^\/api\/v1\//,"");
-  const data = structuredClone(fixture[key]);
+  const data = structuredClone(snapshot[key]);
   if (!data) return new Response(null,{status:404});
   if (key === "recommendations") rank(data,searchParams,JSON.parse(options.body || "{}"));
   if (key.endsWith("/prices")) {

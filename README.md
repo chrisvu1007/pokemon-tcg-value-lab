@@ -4,9 +4,15 @@ Explore which Pokémon TCG cards appear in tournament decks, how those decks per
 
 **[Open the public main menu](https://chrisvu1007.github.io/tcg/)** · [Portfolio](https://chrisvu1007.github.io/#value-lab)
 
-The GitHub Pages edition uses fictional cards and three synthetic tournaments. Add sample cards in My Collection, compare six example lists in Deck Finder and explore rankings without an account. The browser stores your collection on this device. The private PostgreSQL database, live imports and provider credentials are separate.
+The **December 27, 2026 snapshot** covers 1,785 valid decks and 778 searchable card identities. [Open the tournament explorer](https://chrisvu1007.github.io/tcg/explorer.html) and select a card for its artwork, usage and recorded USD prices. Fezandipiti ex appeared in 1,192 decks (66.8%). Prices currently cover December 26 only. A single point is the full history available for that series.
 
-To rebuild the public edition, run `python scripts/build_pages.py --port 8000 --out exports/tcg` with the fixture stack running. Use a new output folder. Publish only that folder. The public explorer is a static, interactive snapshot with fewer filters than the local application.
+[My Collection](https://chrisvu1007.github.io/tcg/collection.html) saves quantities in this browser. [Deck Finder](https://chrisvu1007.github.io/tcg/recommend.html) compares 39 selected lists across 25 families, drawn from the top 20 placement and value results. The local app can search the full database.
+
+![Tournament spotlight with real Pokémon cards](docs/spotlight.png)
+
+### Refresh GitHub Pages
+
+Run `python scripts/build_snapshot.py --port 18165 --out exports/public-tcg` against the local live API. Use a new output directory, review the public data and replace the portfolio repository’s `tcg/` contents with that directory. Only the static output belongs on Pages. The default Docker stack and `build_pages.py` use test fixtures for local development and CI.
 
 ## Find a tournament deck
 
@@ -30,9 +36,7 @@ Preview the next private batch with `docker compose --env-file .env.private -p t
 
 [90-second demo and engineering walkthrough](docs/portfolio.md) | [1,000 and 10,000-deck benchmark](docs/benchmarks.md#usage-endpoint-at-two-scales) | [Recovery tests](docs/phase1-report.md)
 
-![Synthetic tournament explorer showing archetype mix, mapping coverage, and usage rankings](docs/usage-demo.png)
-
-## Start the synthetic demo
+## Run local test fixtures
 
 Requires Docker with Compose v2.24 or later. Start from the project directory with the default environment or copy .env.example to .env for local overrides.
 
@@ -52,12 +56,6 @@ docker compose down
 ~~~
 
 On Windows, use the same Docker commands in PowerShell and use curl.exe for curl. The named database volume persists across down and restart. The Make targets wrap these commands on systems with Make.
-
-### Try it in an interview
-
-Search for Signal, open Signal Beacon and compare its inclusion across deck types. Click an archetype to narrow the denominator. Compare Card usage with Value rankings and export either page as CSV. [Value view preview](docs/demo.png)
-
-For a portable interactive snapshot, run python scripts/export_demo.py while the fixture stack is up and the local project dependencies are installed. Open exports/tcg-demo.html offline. The script accepts synthetic fixtures only. See the [portfolio guide](docs/portfolio.md) for setup and limitations.
 
 ## Collection history
 
@@ -90,7 +88,7 @@ flowchart LR
 
 The denominator includes every valid list in the selected cohort. Unresolved cards keep their original references and quantities. The value score divides observed usage percentage points by the larger of the reference price and the configured floor, which defaults to $0.10. Match win rate uses the included entries' aggregate wins and losses, with ties reported separately. Price history contains timestamped observations. A deck receives a complete replacement-cost estimate when all 60 copies are priced. [Methodology](docs/methodology.md) · [Data dictionary](docs/data_dictionary.md)
 
-Limitless Play primarily represents online and community tournaments. Historical usage depends on the selected events and the availability of submitted lists. Public demos use the synthetic dataset by default. [Source contracts and terms](docs/sources.md)
+Limitless Play primarily represents online and community tournaments. Historical usage depends on the selected events and the availability of submitted lists. GitHub Pages shows a dated subset of the local results. [Source contracts and terms](docs/sources.md)
 
 ## API and exports
 

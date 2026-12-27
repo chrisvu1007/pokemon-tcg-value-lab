@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tournament explorer · TCG Value Lab</title>
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="site.css">
+<script type="module" src="site.js"></script><script type="module" src="explorer.js"></script>
+</head><body><main class="frame">
+<h1>Tournament explorer</h1>
+<p id="period"></p>
+<p>Choose a card to see artwork and recorded USD price history. Prices come from TCGdex. Usage covers decks tracked from Limitless.</p>
+<section class="controls">
+<label>Search cards<input id="query" type="search" placeholder="Alakazam"></label>
+<label>Rank by<select id="sort"><option value="usage">Deck usage</option><option value="value">Usage per dollar</option><option value="price">Price</option></select></label>
+</section>
+<p id="count" role="status"></p>
+<div style="overflow:auto"><table><thead><tr><th>Card</th><th>Decks</th><th>Usage</th><th>USD</th><th>Usage points / $</th></tr></thead>
+<tbody></tbody></table></div></main></body></html>
