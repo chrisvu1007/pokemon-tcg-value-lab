@@ -10,9 +10,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import sessionmaker
 
 from app import fixtures
+from app.analytics import collection_totals
 from app.config import Format, Settings
 from app.db import refresh_lock, verify_dataset
-from app.models import Dataset, IngestJob, IngestRun
+from app.models import Dataset, EventWindow, IngestJob, IngestRun
 from app.resolver import Rules, regroup_cached, resolve_refs, store_card
 from app.storage import fixture_printing_ids, store_event, store_prices
 
@@ -77,6 +78,34 @@ class Run:
                     errors=self.errors,
                 )
             )
+
+    def rate_guard(self, source: str) -> dict:
+        """Share long provider cooldowns across stages and process restarts."""
+        key = (source, "cooldown", "provider")
+        with self.sessions() as session:
+            row = session.get(IngestJob, key)
+            if row and row.next_retry_at > datetime.now(UTC):
+                raise IngestIssue(f"{source}:cooldown_active")
+
+        def defer(seconds: float) -> None:
+            until = datetime.now(UTC) + timedelta(seconds=min(seconds, 86400 * 365))
+            with self.sessions.begin() as session:
+                previous = session.get(IngestJob, key)
+                if previous and previous.next_retry_at >= until:
+                    return
+                session.merge(
+                    IngestJob(
+                        source=source,
+                        stage="cooldown",
+                        object_key="provider",
+                        attempts=0,
+                        status="deferred",
+                        checkpoint={},
+                        next_retry_at=until,
+                    )
+                )
+
+        return {"defer": defer}
 
     def track(self, counter: str) -> None:
         self.counters[counter] += 1
@@ -170,15 +199,36 @@ class Run:
 
     def finish(self) -> dict:
         status = "succeeded"
-        if self.counters["errors"] and not self.successful_stages:
+        if self.counters["errors"] and (
+            not self.successful_stages
+            or (
+                self.operation == "prices"
+                and not self.counters["price_newly_priced"]
+                and not self.counters["price_missing"]
+            )
+        ):
             status = "failed"
-        elif self.counters["errors"] or self.counters["deferred_jobs"]:
+        elif any(
+            self.counters[k]
+            for k in (
+                "errors",
+                "deferred_jobs",
+                "window_incomplete",
+                "price_remaining",
+                "price_failed_deferred",
+            )
+        ):
             status = "partial"
         with self.sessions.begin() as session:
+            # The writer lock still covers the snapshot. Commit it with the terminal
+            # status so a later mapping change never rewrites a previous measurement.
+            if status != "failed" and self.operation != "prices":
+                self.cursor["coverage"] = collection_totals(session, self.format)
             session.execute(
                 update(IngestRun)
                 .where(IngestRun.id == self.id)
                 .values(
+                    checkpoint={"format": self.format, **self.cursor},
                     finished_at=datetime.now(UTC),
                     status=status,
                 )
@@ -190,6 +240,7 @@ class Run:
             "operation": self.operation,
             "cutoff": self.cutoff,
             "counts": dict(self.counters),
+            "checkpoint": {"format": self.format, **self.cursor},
             "errors": self.errors,
             "duration_seconds": round(perf_counter() - self.start_time, 3),
         }
@@ -254,14 +305,10 @@ def run_ingest(
 
 
 def last_completed_cutoff(session, fmt: Format) -> datetime | None:
+    # Legacy successful runs may have silently hit their cap.
     return session.scalar(
-        select(IngestRun.cutoff)
-        .where(
-            IngestRun.mode == "live",
-            IngestRun.operation.in_(("refresh", "tournaments")),
-            IngestRun.status == "succeeded",
-            IngestRun.checkpoint["format"].as_string() == fmt,
-        )
-        .order_by(IngestRun.cutoff.desc())
+        select(EventWindow.cutoff)
+        .where(EventWindow.format == fmt, EventWindow.completed_at.is_not(None))
+        .order_by(EventWindow.cutoff.desc())
         .limit(1)
     )

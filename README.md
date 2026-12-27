@@ -2,9 +2,35 @@
 
 Explore which Pokémon TCG cards appear in tournament decks, how those decks performed, and which cards have high observed usage per dollar. The project combines Limitless Play community tournaments, the English TCGdex catalog, and optional USD market observations in PostgreSQL. FastAPI serves the queries, CSV exports, and a browser dashboard.
 
-Explore the [interactive card value demo](https://chrisvu1007.github.io/#value-lab) in Christopher Vu's project portfolio. It uses the same synthetic tournament cohort as the local dashboard.
+**[Open the public main menu](https://chrisvu1007.github.io/tcg/)** · [Portfolio](https://chrisvu1007.github.io/#value-lab)
 
-![Fixture dashboard showing card usage, reference prices, ranking scores, and cohort coverage](docs/demo.png)
+The GitHub Pages edition uses fictional cards and three synthetic tournaments. Add sample cards in My Collection, compare six example lists in Deck Finder and explore rankings without an account. The browser stores your collection on this device. The private PostgreSQL database, live imports and provider credentials are separate.
+
+To rebuild the public edition, run `python scripts/build_pages.py --port 8000 --out exports/tcg` with the fixture stack running. Use a new output folder. Publish only that folder. The public explorer is a static, interactive snapshot with fewer filters than the local application.
+
+## Find a tournament deck
+
+From the main menu, open **My Collection** at `/collection` to search by card name or set and number, such as TWM 200. Add quantities, edit the counts, or remove an entry. The collection and its on/off switch are saved in local browser storage, separately for demo and private data. Reset clears search filters only. Recommendations send quantities to the current app as a JSON request body and do not store them in the market database.
+
+Each candidate uses the collection independently. An owned copy covers one slot, with priority given to missing quotes and then to the most expensive interchangeable copies. Budget checks and value rankings use the remaining cost. The savings figure includes only known quotes. Placement mode retains its performance ordering. Hover prices, recorded history and downloaded lists still describe the original cards.
+
+The collection recognizes reviewed equivalents and a local index of matching English printings. For an unlisted alternate artwork, select its listed equivalent after comparing the gameplay text. Pokémon with the same name can have different attacks or abilities. See [collection matching](docs/sources.md#collection-matching) for data sources and limitations.
+
+Open `/recommend` in the running app. Value mode requires fresh USD prices for every copy you still need, including Energy. Reviewed legal equivalents can supply quotes. The submitted list stays intact for download. Pokémon selection checks inclusion by exact card name. No playstyle or strategic role is inferred.
+
+The finder shows one matching 60-card list per deck family by default. Compare variants to see a representative for each build. Value mode selects the cheapest completely priced list per group, then highlights efficient cost and family placement combinations. Placement mode selects the list with the best average finish even without prices. A budget always requires complete prices. Reuse is measured separately against sibling variants and other families and does not change ranking.
+
+Use `GET /api/v1/recommendations?family=Dragapult&mode=performance&split_variants=true&limit=20` to explore without quotes. The legacy `archetype` filter selects an exact source variant. Use `min_support` to adjust the minimum family size (10 live, 2 synthetic). Results show family, variant and composition placement averages separately. Family evidence drives ranking even when a variant has just one entry. Placement is (players minus placing) divided by (players minus one). A composition merges quantities by reviewed gameplay identity within a variant. The best observed finish supplies the example list.
+
+**Rotation.** The optional Standard scenario (`rotation=true`) models losing H-mark cards. Basic Energy and cards with reviewed legal I, J or K equivalents are retained. Unknown marks are reported separately. Reprint coverage is incomplete. Prefer fewer exposed family core identities, then fewer additional variant core identities, then fewer weighted copies at each level. A likely core card appears in at least 80% of a group’s fully mapped placed entries, with at least two entries. Each exposed copy number contributes the fraction running at least that many copies. This proxy can include generic staples and miss strategically necessary cards.
+
+**Private on-demand quotes.** Only for a local live installation with permission to collect private TCGdex quotes, set `ALLOW_DECK_QUOTES=true` in the private service environment and recreate the API. Leave `PRICE_PROVIDER=none` for the daily profile. In placement mode select **Refresh missing prices** on a list. Each click starts a bounded price run under the existing writer lock. It reuses stored quotes across lists, honors cooldowns and consumes at most `MAX_PRICE_CALLS` requests including retries. A partial result may require another click. Unavailable quotes stay unknown and use the existing retry schedule. The finder and explorer read cached TCGdex prices when opted in. Page reads never call providers. The write route is absent in fixture and production deployments and requires same-origin loopback browser requests. Keep this service private, with no external proxy or tunnel.
+
+Preview the next private batch with `docker compose --env-file .env.private -p tcg-private run --rm --no-deps -T bootstrap python -m app.quote_shortlist --limit 10`. Add `--execute` to collect. This favors uncovered archetypes and lists with fewer missing identities. It shares one configured request cap among all selected lists. The batch is manual and independent of tournament collection.
+
+[90-second demo and engineering walkthrough](docs/portfolio.md) | [1,000 and 10,000-deck benchmark](docs/benchmarks.md#usage-endpoint-at-two-scales) | [Recovery tests](docs/phase1-report.md)
+
+![Synthetic tournament explorer showing archetype mix, mapping coverage, and usage rankings](docs/usage-demo.png)
 
 ## Start the synthetic demo
 
@@ -14,11 +40,12 @@ Requires Docker with Compose v2.24 or later. Start from the project directory wi
 docker compose up --build --wait
 ~~~
 
-Open [the dashboard](http://127.0.0.1:8000) or [the API docs](http://127.0.0.1:8000/docs). Compose starts PostgreSQL 16, runs Alembic, and seeds the fixture database. The fixture mode uses 3 invented tournaments, 12 valid 60-card decks, and synthetic prices. Provider credentials are optional for the live adapters and unnecessary for the demo.
+Open the [main menu](http://127.0.0.1:8000), [tournament explorer](http://127.0.0.1:8000/explorer) or [API docs](http://127.0.0.1:8000/docs). Compose starts PostgreSQL 16, runs Alembic, and seeds the fixture database. The fixture mode uses 3 invented tournaments, 12 valid 60-card decks, and synthetic prices. Provider credentials are optional for the live adapters and unnecessary for the demo.
 
 ~~~sh
 curl http://127.0.0.1:8000/health/ready
 curl http://127.0.0.1:8000/api/v1/quality
+curl "http://127.0.0.1:8000/api/v1/rankings/usage?price_provider=none&limit=5"
 curl "http://127.0.0.1:8000/api/v1/rankings/value?limit=5"
 docker compose run --rm --no-deps bootstrap tcg refresh
 docker compose down
@@ -26,21 +53,25 @@ docker compose down
 
 On Windows, use the same Docker commands in PowerShell and use curl.exe for curl. The named database volume persists across down and restart. The Make targets wrap these commands on systems with Make.
 
-## Start a private live dataset
+### Try it in an interview
 
-Use its own Compose project and database. These PowerShell commands start live mode on port 8010 with price collection disabled. Set PRICE_PROVIDER to tcgdex for private TCGdex/TCGplayer observations where your use is permitted. Both keyless sources work without credentials. LIMITLESS_API_KEY is optional. JUSTTCG_API_KEY and reviewed identifiers are required for the optional JustTCG adapter.
+Search for Signal, open Signal Beacon and compare its inclusion across deck types. Click an archetype to narrow the denominator. Compare Card usage with Value rankings and export either page as CSV. [Value view preview](docs/demo.png)
 
-~~~powershell
-$env:DATA_MODE = 'live'
-$env:PRICE_PROVIDER = 'none'
-$env:POSTGRES_DB = 'tcg_live'
-$env:APP_PORT = '8010'
-docker compose -p tcg-live up --build --wait
-docker compose -p tcg-live run --rm --no-deps bootstrap tcg preflight --mode live
-docker compose -p tcg-live run --rm --no-deps bootstrap tcg refresh --full --days 30 --max-tournaments 1 --max-pages 1
-~~~
+For a portable interactive snapshot, run python scripts/export_demo.py while the fixture stack is up and the local project dependencies are installed. Open exports/tcg-demo.html offline. The script accepts synthetic fixtures only. See the [portfolio guide](docs/portfolio.md) for setup and limitations.
 
-In Bash, use export DATA_MODE=live PRICE_PROVIDER=none POSTGRES_DB=tcg_live APP_PORT=8010 before the same Docker commands. Open [the private live dashboard](http://127.0.0.1:8010). Raising the event and page caps is optional. A partial refresh returns status 2 and preserves completed stages. Use the quality endpoint and unresolved export to audit coverage. For separate dotenv files, set TCG_ENV_FILE to the same path passed to docker compose --env-file.
+## Collection history
+
+Use the Collection history tab to compare measured coverage at the end of each run. The opt-in [daily Windows profile](docs/local-refresh.md#daily-collection-on-windows) collects due TCGdex quotes. Collection timestamps and tournament dates answer different questions.
+
+Hover, focus or tap a card name in a submitted list or a dashboard deck detail to preview artwork, usage, match results and USD prices. Escape dismisses the preview. The 60-day graph shows the last observation per UTC day for a single printing and variant. Gaps remain blank. Synthetic cards have no real artwork.
+
+## Verify refreshes locally
+
+The [Windows runbook](docs/local-refresh.md) covers isolated fixture and private profiles, offline dry runs, the opt-in PowerShell wrapper, status verification, missed runs, backups and restore. The [Phase 1 report](docs/phase1-report.md) records the regression evidence. See [recovery and capacity](docs/architecture.md#phase-1-recovery-and-capacity) for queue ordering, costs and continuation semantics.
+
+Start with fixture data. Use a separate project, environment file, port, database and volume for private collection. Set TCG_ENV_FILE to the same path used for Compose --env-file. Clear stale shell overrides. Blank PRICE_PROVIDER selects fixture for synthetic mode and none for live mode. The preflight command reaches providers and may inspect market data. Only use it after reviewing access permissions.
+
+A capped run with work outstanding returns 2. A later invocation resumes the fixed window. Exit 0 means completed scope and exit 1 indicates failure. Compare the database and run ID with tcg status. Add --check-days 7 to identify completed UTC days without a successful refresh. The quality endpoint reports the latest attempt, last completed tournament window, pending work, latest pricing run and last successful refresh separately.
 
 ## Architecture
 
@@ -68,6 +99,8 @@ Limitless Play primarily represents online and community tournaments. Historical
 | /api/v1/tournaments and /tournaments/{id} | Events, standing counts, and decklist coverage |
 | /api/v1/cards and /cards/{id} | Identity search, printings, and mapping provenance |
 | /api/v1/cards/{id}/stats and /prices | Usage, match records, top-K placements, and observed price points |
+| /api/v1/collection/history | Paginated UTC run history and stored coverage snapshots by format |
+| /api/v1/rankings/usage and /rankings/usage.csv | Inclusion, support, copies, outcomes and CSV with or without prices |
 | /api/v1/rankings/value and /rankings/value.csv | Scoped value rankings and paginated CSV |
 | /api/v1/decks and /decks/{id} | Known subtotal, pricing coverage, and complete estimates |
 | /api/v1/archetypes | Usage, entry performance, and median complete cost |

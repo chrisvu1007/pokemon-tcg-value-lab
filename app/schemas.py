@@ -25,6 +25,8 @@ class Cohort(BaseModel):
     mapped_copies: int
     distinct_refs: int
     matched_refs: int
+    fully_mapped_decks: int
+    full_mapping_coverage: Decimal | None
     mapped_identities: int
     priced_identities: int
     latest_tournament_fetch: datetime | None
@@ -51,6 +53,88 @@ class Context(BaseModel):
 
 class Result(Context, Generic[T]):
     data: T
+
+
+class RepresentativeCard(BaseModel):
+    provider_card_id: str
+    display_name: str
+    copies: int
+    total_copies: int
+    image_url: str
+
+
+class SuggestedCard(BaseModel):
+    owned: int
+    needed: int
+    estimated_unit_price: Decimal | None = None
+    retry_at: datetime | None = None
+    identity_id: int
+    printing_id: int
+    variant_core_exposed: bool
+    variant_inclusion: float
+    exposure: str
+    core_exposed: bool
+    regulation_mark: str | None
+    inclusion: float
+    name: str
+    category: Category
+    set_code: str | None
+    number: str | None
+    quantity: int
+    unit_price: Decimal | None
+    priced_printing: str | None
+
+
+class SuggestedDeck(BaseModel):
+    owned_copies: int = 0
+    savings: Decimal = Decimal(0)
+    representatives: list[RepresentativeCard]
+    family: str
+    reviewed: bool
+    variant_submissions: int
+    variant_events: int
+    variant_strength: Decimal
+    variant_core_exposed: int
+    variant_weighted_loss: float
+    sibling_copies: float | None
+    core_exposed: int
+    exposed_copies: int
+    weighted_loss: float
+    unknown_copies: int
+    deck_id: int
+    archetype: str
+    tournament_id: int
+    tournament: str
+    starts_at: datetime
+    source_url: str | None
+    finish_position: int
+    reported_players: int
+    submissions: int
+    events: int
+    strength: Decimal
+    list_submissions: int
+    list_strength: Decimal
+    shared_copies: float | None
+    cost: Decimal | None
+    known_subtotal: Decimal
+    approximate_cost: Decimal | None = None
+    priced_copies: int
+    efficient: bool | None = None
+    items: list[SuggestedCard]
+
+
+class Shortlist(BaseModel):
+    families: dict[str, list[str]]
+    split_variants: bool
+    rotation: bool
+    quote_limit: int
+    mode: str
+    matching_lists: int
+    priced_lists: int
+    eligible_archetypes: int
+    archetypes: list[str]
+    pokemon: list[str]
+    picks: list[SuggestedDeck]
 
 
 class Pagination(BaseModel):
@@ -192,9 +276,20 @@ class CardMetrics(Card, RecordMetrics):
     record_coverage: Decimal | None
 
 
+class ArchetypeUsage(BaseModel):
+    archetype: str | None
+    decks: int
+    decks_with_card: int
+
+
 class CardStats(CardMetrics):
+    archetype_usage: list[ArchetypeUsage]
     price: PriceReference | None
     price_status: str
+
+
+class CardProfile(CardDetail):
+    stats: CardStats
 
 
 class Ranking(CardMetrics):
@@ -220,6 +315,7 @@ class History(Page[PricePoint]):
 
 
 class DeckSummary(BaseModel):
+    approximate_cost: Decimal | None = None
     id: int
     tournament_id: int
     tournament_name: str
@@ -235,6 +331,7 @@ class DeckSummary(BaseModel):
 
 
 class DeckLine(BaseModel):
+    estimated_unit_price: Decimal | None = None
     raw_name: str
     raw_set: str | None
     raw_number: str | None
@@ -286,7 +383,26 @@ class RunError(BaseModel):
     code: str
 
 
+class Window(BaseModel):
+    id: int
+    start_at: datetime
+    cutoff: datetime
+    min_players: int
+
+
+class CompleteWindow(Window):
+    completed_at: datetime
+    run_id: int
+
+
+class PendingWindow(Window):
+    discovery_complete: bool
+    discovered: int
+    remaining: int
+
+
 class RunSummary(BaseModel):
+    cutoff: datetime
     id: int
     operation: str
     stage: str
@@ -297,14 +413,52 @@ class RunSummary(BaseModel):
     errors: list[RunError]
 
 
+class UnresolvedReason(BaseModel):
+    reason: str
+    distinct_refs: int
+    copies: int
+
+
 class Quality(BaseModel):
+    unresolved_reasons: list[UnresolvedReason]
     mapping_statuses: list[MappingCount]
     excluded_decks: list[Exclusion]
     unresolved_examples: list[Unresolved]
     ranking: RankCoverage
     price_counts: PriceCounts
+    last_completed_window: CompleteWindow | None
+    pending_window: PendingWindow | None
     last_run: RunSummary | None
+    last_price_run: RunSummary | None
     last_successful_refresh: RunSummary | None
+
+
+class CollectionTotals(BaseModel):
+    tournaments: int
+    valid_decks: int
+    fully_mapped_decks: int
+    distinct_refs: int
+    matched_refs: int
+    copies_total: int
+    mapped_copies: int
+
+
+class CollectionRun(BaseModel):
+    id: int
+    operation: str
+    status: str
+    started_at: datetime
+    finished_at: datetime | None
+    coverage: CollectionTotals | None
+    events_remaining: int | None
+    discovery_complete: bool | None
+
+
+class CollectionHistory(BaseModel):
+    data_mode: Mode
+    format: Format
+    pagination: Pagination
+    data: list[CollectionRun]
 
 
 class Health(BaseModel):

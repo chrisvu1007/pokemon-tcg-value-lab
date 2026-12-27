@@ -1,3 +1,23 @@
 provider,provider_card_id,language,group,evidence
 fixture,f01-001,en,prism-courier-relay,Synthetic identical gameplay specified in app/fixtures.py
 fixture,f02-007,en,prism-courier-relay,Synthetic identical gameplay specified in app/fixtures.py
+tcgdex,mee-009,en,basic-grass,Basic grass Energy | https://api.tcgdex.net/v2/en/cards/mee-009
+tcgdex,xy12-91,en,basic-grass,Basic grass Energy | https://api.tcgdex.net/v2/en/cards/xy12-91
+tcgdex,mee-010,en,basic-fire,Basic fire Energy | https://api.tcgdex.net/v2/en/cards/mee-010
+tcgdex,xy12-92,en,basic-fire,Basic fire Energy | https://api.tcgdex.net/v2/en/cards/xy12-92
+tcgdex,mee-011,en,basic-water,Basic water Energy | https://api.tcgdex.net/v2/en/cards/mee-011
+tcgdex,xy12-93,en,basic-water,Basic water Energy | https://api.tcgdex.net/v2/en/cards/xy12-93
+tcgdex,mee-012,en,basic-lightning,Basic lightning Energy | https://api.tcgdex.net/v2/en/cards/mee-012
+tcgdex,xy12-94,en,basic-lightning,Basic lightning Energy | https://api.tcgdex.net/v2/en/cards/xy12-94
+tcgdex,mee-013,en,basic-psychic,Basic psychic Energy | https://api.tcgdex.net/v2/en/cards/mee-013
+tcgdex,xy12-95,en,basic-psychic,Basic psychic Energy | https://api.tcgdex.net/v2/en/cards/xy12-95
+tcgdex,mee-014,en,basic-fighting,Basic fighting Energy | https://api.tcgdex.net/v2/en/cards/mee-014
+tcgdex,xy12-96,en,basic-fighting,Basic fighting Energy | https://api.tcgdex.net/v2/en/cards/xy12-96
+tcgdex,mee-015,en,basic-darkness,Basic darkness Energy | https://api.tcgdex.net/v2/en/cards/mee-015
+tcgdex,xy12-97,en,basic-darkness,Basic darkness Energy | https://api.tcgdex.net/v2/en/cards/xy12-97
+tcgdex,mee-016,en,basic-metal,Basic metal Energy | https://api.tcgdex.net/v2/en/cards/mee-016
+tcgdex,xy12-98,en,basic-metal,Basic metal Energy | https://api.tcgdex.net/v2/en/cards/xy12-98
+tcgdex,sv01-171,en,energy-retrieval,Identical Item effect returning up to two Basic Energy | https://api.tcgdex.net/v2/en/cards/sv01-171 | https://api.tcgdex.net/v2/en/cards/me04-108
+tcgdex,me04-108,en,energy-retrieval,Identical Item effect returning up to two Basic Energy | https://api.tcgdex.net/v2/en/cards/sv01-171 | https://api.tcgdex.net/v2/en/cards/me04-108
+tcgdex,sv01-186,en,pokegear-30,Identical Item effect finding a Supporter in the top seven | https://api.tcgdex.net/v2/en/cards/sv01-186 | https://api.tcgdex.net/v2/en/cards/sv10.5b-084
+tcgdex,sv10.5b-084,en,pokegear-30,Identical Item effect finding a Supporter in the top seven | https://api.tcgdex.net/v2/en/cards/sv01-186 | https://api.tcgdex.net/v2/en/cards/sv10.5b-084

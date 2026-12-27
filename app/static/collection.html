@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Collection · TCG Value Lab</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/recommend.css">
+  <script type="module" src="/static/my-collection.js"></script>
+  <link rel="stylesheet" href="/static/site.css">
+  <script type="module" src="/static/site.js"></script>
+</head>
+<body>
+  <main class="frame finder library">
+    <section class="intro"><div>
+      <div class="eyebrow">Personal inventory</div>
+      <h1>My Collection</h1>
+      <p>Keep track of the cards you own. Equivalent prints count together.</p>
+    </div><a href="/recommend" class="primary">Find a deck &#8594;</a></section>
+    <section id="collection" inert>
+      <h2>Add a card</h2>
+      <form id="add-card">
+        <label>Card name or set and number
+          <input id="card-query" type="search" autocomplete="off" placeholder="Dragapult ex or TWM 200">
+        </label>
+        <label>Printing<select id="card-choice" required></select></label>
+        <label>Copies<input id="card-qty" type="number" min="1" max="9999" value="1" required></label>
+        <button class="primary" type="submit">Add card</button>
+      </form>
+      <div id="card-match"></div>
+      <div class="inventory-title"><h2>Your cards</h2><span id="owned-count"></span></div>
+      <div id="owned-items"></div>
+      <div class="collection-bar">
+        <label><input type="checkbox" id="use-owned" checked> Use my cards in recommendations</label>
+        <small id="save-note" role="status">Saved in this browser.</small>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

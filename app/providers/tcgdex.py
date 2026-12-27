@@ -14,7 +14,7 @@ from app.domain import (
     utc_timestamp,
 )
 from app.providers.http import JsonClient, ProviderError
-from app.resolver import collector_key
+from app.resolver import basic_energy_name, collector_key
 
 SOURCE = "tcgdex"
 BASE = "https://api.tcgdex.net/v2/en/"
@@ -92,8 +92,7 @@ def parse_card(data: object, expected_id: str, fetched_at: datetime) -> CatalogC
         standard=optional_bool(legal.get("standard")),
         expanded=optional_bool(legal.get("expanded")),
         regulation_mark=clean_text(payload.get("regulationMark"), 12),
-        basic_energy=normalized_category == "energy"
-        and str(payload.get("energyType")).casefold() in {"basic", "normal"},
+        basic_energy=normalized_category == "energy" and basic_energy_name(name),
         updated_at=utc_timestamp(payload.get("updated")),
     )
 

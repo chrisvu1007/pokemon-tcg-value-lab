@@ -5,13 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Methodology · TCG Value Lab</title>
   <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/site.css">
+  <script type="module" src="/static/site.js"></script>
 </head>
 <body>
-  <header class="masthead"><div class="frame header-inner"><a class="brand" href="/">TCG Value Lab</a><nav aria-label="Documentation"><a href="/docs">API docs</a></nav></div></header>
   <main class="frame methodology">
     <h1>Methodology</h1>
     <h2>Tournament cohort</h2>
     <p>Filters select public completed physical-rules Pokémon TCG events by format and an inclusive start and exclusive end in UTC. The denominator includes every eligible entry with a single valid 60-card deck. Unresolved cards still count toward deck size. Live events come from Limitless Play and largely represent online community competition. Decklist availability and event filters affect which decks are visible.</p>
+    <h2 id="mapping">Mapping coverage</h2>
+    <p>A reference is a distinct source card entry, such as a set and collector number. A copy is one slot in a deck. A 4-copy staple can appear in many decks, so mapping a few frequently played references can cover most slots. A fully mapped deck has all 60 copies linked to known identities. Its price may still be incomplete.</p>
+    <p>Unmatched copies stay in the denominator. Treat usage as observed inclusion. Unresolved reprints can make it an underestimate. The usage table excludes Basic Energy by default and the minimum support applies to decks containing the card. Search narrows rows without changing the denominator.</p>
     <h2>Usage and match records</h2>
     <p>Usage is the share of eligible decks containing an identity. Only reviewed gameplay-equivalent reprints share an identity. Match win rate divides the included entries’ wins by their wins plus losses and reports ties separately. These entry records describe an association. Top-K rates include known placings from events reporting at least twice K participants.</p>
     <h2>Usage per dollar</h2>

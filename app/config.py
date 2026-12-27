@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     limitless_api_key: SecretStr | None = None
     justtcg_api_key: SecretStr | None = None
     price_provider: PriceProvider | None = None
+    allow_deck_quotes: bool = False
     price_currency: Literal["USD"] = "USD"
     price_max_age_days: int = Field(default=7, ge=1, le=365)
     price_floor: Decimal = Field(default=Decimal("0.10"), gt=0, le=100)
@@ -43,6 +44,7 @@ class Settings(BaseSettings):
     request_max_wait: float = Field(default=30, gt=0, le=60)
     max_pages: int = Field(default=5, ge=1, le=50)
     max_tournaments: int = Field(default=20, ge=1, le=100)
+    recent_tournaments: int = Field(default=0, ge=0, le=99)
     ingest_days: int = Field(default=30, ge=1, le=365)
     overlap_days: int = Field(default=7, ge=1, le=30)
     min_event_players: int = Field(default=8, ge=1, le=10000)
@@ -50,7 +52,7 @@ class Settings(BaseSettings):
     top_k: int | None = Field(default=None, ge=1, le=1000)
     catalog_max_calls: int = Field(default=180, ge=1, le=500)
     catalog_cache_days: int = Field(default=30, ge=1, le=365)
-    max_price_calls: int = Field(default=20, ge=1, le=100)
+    max_price_calls: int = Field(default=20, ge=1, le=900)
     justtcg_minute_cap: int = Field(default=5, ge=1, le=10)
     justtcg_daily_cap: int = Field(default=50, ge=1, le=100)
     justtcg_monthly_cap: int = Field(default=500, ge=1, le=1000)
@@ -62,6 +64,14 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_database_and_mode(self) -> "Settings":
+        if self.max_price_calls > 100 and not (
+            self.app_env == "local" and self.data_mode == "live" and self.provider == "tcgdex"
+        ):
+            raise ValueError("Only local TCGdex collection supports more than 100 price calls")
+        if self.recent_tournaments and (
+            self.recent_tournaments >= self.max_tournaments or self.max_pages < 2
+        ):
+            raise ValueError("Reserve at least one backfill slot and one page for each stream")
         for url in (self.database_url, self.read_database_url):
             if url is None:
                 continue

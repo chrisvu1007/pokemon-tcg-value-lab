@@ -21,10 +21,11 @@ limitless,SVE,en,sve,yes,https://limitlesstcg.com/cards/SVE | https://api.tcgdex
 limitless,SVP,en,svp,no,https://limitlesstcg.com/cards/SVP | https://api.tcgdex.net/v2/en/sets/svp
 limitless,MEG,en,me01,yes,https://limitlesstcg.com/cards/MEG | https://api.tcgdex.net/v2/en/sets/me01
 limitless,MEE,en,mee,yes,https://limitlesstcg.com/cards/MEE | https://api.tcgdex.net/v2/en/sets/mee
-limitless,MEP,en,mep,no,https://limitlesstcg.com/cards/MEP | https://api.tcgdex.net/v2/en/sets/mep
+limitless,MEP,en,mep,yes,https://limitlesstcg.com/cards/MEP | https://api.tcgdex.net/v2/en/sets/mep
 limitless,PFL,en,me02,yes,https://limitlesstcg.com/cards/PFL | https://api.tcgdex.net/v2/en/sets/me02
 limitless,ASC,en,me02.5,yes,https://limitlesstcg.com/cards/ASC | https://api.tcgdex.net/v2/en/sets/me02.5
 limitless,POR,en,me03,yes,https://limitlesstcg.com/cards/POR | https://api.tcgdex.net/v2/en/sets/me03
 limitless,CRI,en,me04,yes,https://limitlesstcg.com/cards/CRI | https://api.tcgdex.net/v2/en/sets/me04
 limitless,PBL,en,me05,yes,https://limitlesstcg.com/cards/PBL | https://api.tcgdex.net/v2/en/sets/me05
 limitless,DLR,en,me06,yes,https://limitlesstcg.com/cards/DLR | https://api.tcgdex.net/v2/en/sets/me06
+limitless,30C,en,30th,yes,https://limitlesstcg.com/cards/30C | https://api.tcgdex.net/v2/en/sets/30th

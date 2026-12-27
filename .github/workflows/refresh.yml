@@ -14,7 +14,10 @@ jobs:
     if: vars.ENABLE_REMOTE_REFRESH != 'true'
     runs-on: ubuntu-latest
     steps:
-      - run: echo "Remote refresh is disabled by repository configuration."
+      - name: Report disabled automation
+        run: |
+          echo "## Remote refresh disabled" >> "$GITHUB_STEP_SUMMARY"
+          echo "No database connection or data movement. Verify ingestion in the local status report." >> "$GITHUB_STEP_SUMMARY"
   refresh:
     if: vars.ENABLE_REMOTE_REFRESH == 'true' && github.ref == 'refs/heads/main'
     environment: production-refresh

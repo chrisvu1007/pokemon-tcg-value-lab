@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PACKAGE || "playwright");
+const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+try {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(15000);
+  const errors = [];
+  page.on("pageerror", e => { errors.push(e.message); console.error(e.message); });
+  const ready = () => page.getByText(/Choose your filters/).waitFor();
+  const submit = () => page.locator("#search [type=submit]").click();
+  const results = () => page.waitForResponse(r => r.url().includes("/recommendations?"));
+  const base = "http://127.0.0.1:18165";
+  const open = async path => {
+    await page.goto(base + path);
+    await page.locator(path === "/methodology" ? ".wordmark" : ".site nav a[aria-current]").waitFor();
+  };
+  const snapshot = async name => {
+    if (process.env.CHECK_LAYOUT) await page.screenshot({path:".local/" + name + ".png"});
+  };
+  await page.setViewportSize({width:1280,height:820});
+  await open("/");
+  await page.locator("#fan img").nth(2).waitFor();
+  const first = await page.locator("#name").innerText();
+  await page.getByRole("button",{name:"Next card"}).click();
+  assert.notEqual(first,await page.locator("#name").innerText());
+  await page.locator("#fan img").nth(2).waitFor();
+  await snapshot("main-menu");
+  await page.locator('.destinations [href="/collection"]').click();
+  await page.locator("#card-choice option").first().waitFor({state:"attached"});
+  await page.fill("#card-query","TWM 200");
+  assert.equal(await page.inputValue("#card-choice"),"sv06-200");
+  await page.click("#add-card button");
+  await page.reload();
+  await page.getByText("1 copy",{exact:true}).waitFor();
+  await page.waitForFunction(()=>document.querySelector(".owned-art img")?.naturalWidth > 0);
+  assert.match(await page.locator(".owned-art img").getAttribute("src"), /sv06\/200\//);
+  await snapshot("library");
+  await page.locator(".intro a").click();
+  await ready();
+  assert.equal(await page.locator("#owned-count").textContent(),"1 copy");
+  assert.equal(await page.locator("#picks article").count(),0);
+  await snapshot("finder");
+  await page.selectOption("[name=family]","Dragapult");
+  const check = async (fn,owned) => {
+    const pending = results();
+    await fn();
+    const response = await pending;
+    const {data} = await response.json();
+    const p = data.picks[0];
+    assert.equal(p.owned_copies,owned);
+    assert.equal(p.items.reduce((n,c)=>n+c.needed,0),60-owned);
+    assert.equal(p.items.reduce((n,c)=>n+c.owned,0),owned);
+    await page.locator("#picks article").first().waitFor();
+    if(owned) assert.match(await page.locator("#picks").innerText(),/to buy/);
+    console.log(owned,p.cost);
+    return +p.cost;
+  };
+  const one = await check(submit,1);
+  await page.locator(".inline-owned a").click();
+  await page.locator("#card-choice option").first().waitFor({state:"attached"});
+  await page.fill("#card-query","TWM 130");
+  await page.click("#add-card button");
+  await page.getByText("2 copies",{exact:true}).waitFor();
+  await open("/recommend");
+  await ready();
+  await page.selectOption("[name=family]","Dragapult");
+  const two = await check(submit,2);
+  const none = await check(()=>page.uncheck("#use-owned"),0);
+  assert(two < one && one < none);
+  await check(()=>page.check("#use-owned"),2);
+  await page.setViewportSize({width:375,height:800});
+  for (const path of ["/","/recommend","/explorer","/methodology","/collection"]) {
+    await open(path);
+    if(path === "/") await page.locator("#fan img").nth(2).waitFor();
+    if(path === "/collection") await page.locator(".owned-line").first().waitFor();
+    if(path === "/explorer") await page.locator("#table tbody tr").first().waitFor();
+    if(path === "/recommend") await ready();
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),path);
+    await snapshot("mobile-" + (path.slice(1) || "home"));
+  }
+  await page.locator(".owned-line button").first().click();
+  await page.getByText("1 copy",{exact:true}).waitFor();
+  await page.locator(".owned-line button").first().click();
+  await page.getByText("0 copies",{exact:true}).waitFor();
+  assert.deepEqual(errors,[]);
+} finally { await browser.close(); }

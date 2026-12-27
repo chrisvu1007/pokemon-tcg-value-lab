@@ -68,6 +68,44 @@ class Tournament(Base):
     fetched_at: Mapped[datetime]
 
 
+class Championship(Base):
+    __tablename__ = "championships"
+    tournament_id: Mapped[int] = mapped_column(
+        ForeignKey("tournaments.id", ondelete="CASCADE"), primary_key=True
+    )
+    country: Mapped[str] = mapped_column(String(2))
+    tier: Mapped[str] = mapped_column(String(24))
+    division: Mapped[str] = mapped_column(String(16))
+    official: Mapped[bool]
+    in_person: Mapped[bool]
+    standings_url: Mapped[str] = mapped_column(Text)
+    top_n: Mapped[int]
+
+
+class JapanTournament(Base):
+    """A separate event index for the Japanese release and format calendar."""
+
+    __tablename__ = "japan_tournaments"
+    source_url: Mapped[str] = mapped_column(Text, primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    starts_on: Mapped[date]
+    format: Mapped[str] = mapped_column(String(24))
+    reported_players: Mapped[int]
+
+
+class DeckFamily(Base):
+    __tablename__ = "deck_families"
+    name: Mapped[str] = mapped_column(String(160), primary_key=True)
+
+
+class DeckVariant(Base):
+    __tablename__ = "deck_variants"
+    source: Mapped[str] = mapped_column(String(24), primary_key=True)
+    format: Mapped[str] = mapped_column(String(12), primary_key=True)
+    label: Mapped[str] = mapped_column(String(160), primary_key=True)
+    family: Mapped[str] = mapped_column(ForeignKey("deck_families.name"))
+
+
 class Entry(Base):
     __tablename__ = "entries"
     __table_args__ = (
@@ -289,3 +327,36 @@ class QuotaUsage(Base):
     period_type: Mapped[str] = mapped_column(String(8), primary_key=True)
     period_start: Mapped[datetime] = mapped_column(primary_key=True)
     calls: Mapped[int]
+
+
+class EventWindow(Base):
+    __tablename__ = "event_windows"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    format: Mapped[str] = mapped_column(String(12), index=True)
+    start_at: Mapped[datetime]
+    cutoff: Mapped[datetime]
+    min_players: Mapped[int]
+    next_page: Mapped[int] = mapped_column(default=1)
+    anchor: Mapped[list] = mapped_column(JSON, default=list)
+    exhausted: Mapped[bool] = mapped_column(default=False)
+    completed_at: Mapped[datetime | None]
+    completed_run_id: Mapped[int | None] = mapped_column(ForeignKey("ingest_runs.id"))
+
+
+class EventWork(Base):
+    __tablename__ = "event_work"
+    window_id: Mapped[int] = mapped_column(ForeignKey("event_windows.id"), primary_key=True)
+    source_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    starts_at: Mapped[datetime]
+    players: Mapped[int]
+    done: Mapped[bool] = mapped_column(default=False)
+
+
+class PriceAttempt(Base):
+    __tablename__ = "price_attempts"
+    provider: Mapped[str] = mapped_column(String(18), primary_key=True)
+    printing_id: Mapped[int] = mapped_column(ForeignKey("card_printings.id"), primary_key=True)
+    attempted_at: Mapped[datetime]
+    retry_at: Mapped[datetime | None]
+    outcome: Mapped[str] = mapped_column(String(12))
+    misses: Mapped[int] = mapped_column(default=0)

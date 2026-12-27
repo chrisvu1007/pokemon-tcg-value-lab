@@ -36,3 +36,18 @@ The demo's two same-name Prism Courier cards represent separate gameplay identit
 
 USD observations from TCGdex represent upstream TCGplayer market fields. JustTCG observations retain their market-estimate type and near-mint condition. An unknown provider timestamp is recorded as null. Retrieval time supplies an observed timestamp and remains distinct from source freshness. Basic Energy is part of deck accounting and is excluded from the default value ranking.
 
+## Deck families and variants
+
+Revision `20261226_0003` adds `deck_families` and `deck_variants`. The latter maps an exact (source, format, label) to one family. The join uses the original `entries.archetype` label and its tournament's source and format. Historical records and new imports share the same lookup. Unreviewed labels stand alone. Blank labels and Other do not qualify for recommendations. A card appearing in a list cannot change the assigned family.
+
+The initial audit checked the 104 observed labels against [Limitless Play Standard](https://play.limitlesstcg.com/decks?format=standard&rotation=2026&set=DLR) and its [combined view](https://play.limitlesstcg.com/decks?format=standard&rotation=2026&set=DLR&combine=true). Where the main [Limitless Decks](https://limitlesstcg.com/decks?variants=true) page explicitly lists a variant, its parent takes precedence. Examples include [Seaking Festival Lead](https://limitlesstcg.com/decks/336) and [Absol Audino](https://limitlesstcg.com/decks/344). The lookup is a reviewed snapshot. Add later corrections in a new migration. Do not infer them from name prefixes.
+
+To audit new unmapped labels, run the following read-only query.
+
+```sql
+SELECT t.source, t.format, e.archetype, count(*) AS entries
+FROM entries e JOIN tournaments t ON t.id=e.tournament_id
+LEFT JOIN deck_variants v ON v.source=t.source AND v.format=t.format AND v.label=e.archetype
+WHERE e.eligible AND v.label IS NULL
+GROUP BY t.source,t.format,e.archetype ORDER BY entries DESC;
+```

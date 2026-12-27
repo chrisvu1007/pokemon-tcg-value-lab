@@ -103,3 +103,55 @@ def rankings_csv(records: list[dict], mode: str, filters: Filters, eligible_deck
     writer.writeheader()
     writer.writerows(ranking_records(records, mode, filters, eligible_decks))
     return stream.getvalue()
+
+
+def usage_csv(report: dict, sort: str, name: str | None) -> str:
+    filters = report["filters"]
+    cohort = report["cohort"]
+    scope = {
+        "data_mode": report["data_mode"],
+        "start_utc": filters.start,
+        "end_utc_exclusive": filters.end,
+        "format": filters.format,
+        "min_event_players": filters.min_event_players,
+        "archetype": filters.archetype,
+        "min_support": filters.min_support,
+        "top_k": filters.top_k,
+        "include_basic_energy": filters.include_basic_energy,
+        "eligible_decks": cohort["valid_decks"],
+        "fully_mapped_decks": cohort["fully_mapped_decks"],
+        "copy_mapping_coverage": cohort["copy_mapping_coverage"],
+        "mapping_coverage": cohort["mapping_coverage"],
+        "sort": sort,
+        "name_filter": name,
+        **report["pagination"],
+    }
+    fields = [
+        *scope,
+        "id",
+        "display_name",
+        "category",
+        "basic_energy",
+        "decks_with_card",
+        "usage_rate",
+        "copies_total",
+        "avg_copies_when_included",
+        "event_count_with_card",
+        "decks_with_record",
+        "record_coverage",
+        "wins",
+        "losses",
+        "ties",
+        "match_denominator",
+        "match_win_rate",
+        "top_placements",
+        "top_denominator",
+        "top_k_rate",
+    ]
+    stream = StringIO(newline="")
+    writer = csv.DictWriter(stream, fieldnames=fields)
+    writer.writeheader()
+    for row in report["data"]:
+        values = {**scope, **row}
+        writer.writerow({key: safe_cell(values[key]) for key in fields})
+    return stream.getvalue()

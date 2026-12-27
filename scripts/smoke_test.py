@@ -15,7 +15,14 @@ def main() -> None:
         "/docs",
         "/openapi.json",
         "/",
+        "/collection",
+        "/recommend",
+        "/explorer",
+        "/methodology",
         "/api/v1/quality",
+        "/api/v1/collection/history",
+        "/api/v1/rankings/usage?price_provider=none",
+        "/api/v1/rankings/usage.csv",
         "/api/v1/rankings/value",
         "/api/v1/rankings/value.csv",
     ):
@@ -29,6 +36,12 @@ def main() -> None:
                 assert summary["data_mode"] == options.mode
                 if options.mode == "fixture":
                     assert summary["cohort"]["valid_decks"] == 12
+            if path == "/api/v1/rankings/usage?price_provider=none":
+                report = json.loads(value)
+                if options.mode == "fixture":
+                    assert report["data"] and report["cohort"]["valid_decks"] == 12
+            if path == "/api/v1/rankings/usage.csv":
+                assert value.startswith(b"data_mode,") and b"decks_with_card" in value
             if path == "/api/v1/rankings/value" and options.mode == "fixture":
                 report = json.loads(value)
                 if report["filters"]["price_provider"] == "fixture":

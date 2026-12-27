@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Main menu · TCG Value Lab</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/site.css">
+  <script type="module" src="/static/site.js"></script>
+  <script type="module" src="/static/menu.js"></script>
+</head>
+<body class="home">
+<main class="frame landing">
+  <section>
+    <div class="eyebrow">Pokémon Trading Card Game</div>
+    <h1>Main menu</h1>
+    <nav class="destinations" aria-label="Tools">
+      <a href="/collection">
+        <svg viewBox="0 0 32 32"><rect x="5" y="3" width="22" height="26" rx="2"/><path d="M10 3v26M3 10h4m-4 6h4m-4 6h4M14 8h9v6h-9z"/></svg>
+        <span>My Collection<small id="collection-note">Add cards and manage your copies.</small></span>
+      </a>
+      <a href="/recommend">
+        <svg viewBox="0 0 32 32"><path d="m16 3 13 7-13 7L3 10zM3 16l13 7 13-7M3 22l13 7 13-7"/></svg>
+        <span>Deck finder<small>Compare decks by budget and placement.</small></span>
+      </a>
+      <a href="/explorer">
+        <svg viewBox="0 0 32 32"><path d="M9 4h14v7q0 10-7 10T9 11zM9 7H3q0 10 7 10M23 7h6q0 10-7 10M16 21v6m-6 1h12"/></svg>
+        <span>Tournament explorer<small>Explore card usage, results and prices.</small></span>
+      </a>
+    </nav>
+  </section>
+  <section class="spotlight" aria-label="Championship spotlight">
+    <div class="spot-top"><span id="scope">Championship spotlight</span><span id="index"></span></div>
+    <div id="fan" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="spot-bottom">
+      <div aria-live="polite"><h2 id="name">Pokémon TCG</h2><p id="stat">Loading card usage…</p></div>
+      <div class="turn" hidden><button aria-label="Previous card">←</button><button aria-label="Next card">→</button></div>
+    </div>
+  </section>
+</main>
+</body></html>

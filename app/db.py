@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 
-SCHEMA_REVISION = "20261129_0001"
+SCHEMA_REVISION = "20261226_0004"
 REFRESH_LOCK = 602611290001
 
 

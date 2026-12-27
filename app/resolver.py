@@ -70,6 +70,10 @@ def collector_key(number: str, decimal_padding: bool) -> str:
     return key
 
 
+def basic_energy_name(name: str) -> bool:
+    return name_key(name).removeprefix("basic ") in BASIC_ENERGY_NAMES
+
+
 def same_card_name(source: str, raw: str, catalog: str, basic_energy: bool) -> bool:
     left, right = name_key(raw), name_key(catalog)
     if left == right:
@@ -93,6 +97,12 @@ def _identity(
     basic_energy: bool,
 ) -> int:
     equivalence = rules.equivalences.get((provider, provider_card_id, language))
+    # EnergyType=Normal also occurs on Special Energy. Repair cached metadata
+    # during regrouping, and only normalize names inside reviewed groups.
+    if provider == "tcgdex" and category == "energy" and language == "en":
+        basic_energy = basic_energy_name(name)
+        if basic_energy and equivalence:
+            name = name.removeprefix("Basic ")
     key = (
         f"{provider}:{language}:group:{equivalence.key}"
         if equivalence

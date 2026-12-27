@@ -1,15 +1,18 @@
 import argparse
 import json
 import logging
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from pydantic import ValidationError
+from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app import analytics as q
 from app.config import Settings
 from app.db import DatasetError, RefreshLocked, engine_for, verify_dataset
+from app.domain import utc_timestamp
 from app.exports import RANK_COLUMNS, ranking_records, safe_cell
 from app.ingest import run_ingest
 
@@ -67,6 +70,22 @@ def _parser() -> argparse.ArgumentParser:
     unresolved.add_argument("--output", type=Path, required=True)
     quality = commands.add_parser("quality", help="Summarize cohort quality and refresh status")
     _filters(quality)
+    status = commands.add_parser("status", help="Verify the stored dataset and latest run")
+    _filters(status)
+    status.add_argument("--expect-db", required=True)
+    status.add_argument("--expect-mode", choices=("fixture", "live"), required=True)
+    status.add_argument("--run-id", type=int, required=True)
+    status.add_argument("--min-decks", type=int, default=0)
+    status.add_argument("--min-priced", type=int, default=0)
+    status.add_argument(
+        "--check-days",
+        type=int,
+        choices=range(1, 367),
+        metavar="1-366",
+        help="Report completed UTC days without a successful refresh and return 2 for gaps",
+    )
+    status.add_argument("--since", help="Minimum attempt start time, ISO timestamp with offset")
+
     export = commands.add_parser("export", help="Export a filtered analytics result as CSV")
     export.add_argument("dataset", choices=("rankings", "unpriced"))
     export.add_argument("--output", type=Path, required=True)
@@ -113,6 +132,67 @@ def _query_filters(config: Settings, args: argparse.Namespace) -> q.Filters:
     )
 
 
+def daily_check(session: Session, config: Settings, fmt: str, days: int) -> dict:
+    """Inspect completed UTC days independently of dashboard cohort filters."""
+    today = (
+        config.analytics_now().date() if config.data_mode == "live" else datetime.now(UTC).date()
+    )
+    start = today - timedelta(days=days)
+    params = {
+        "mode": config.data_mode,
+        "format": fmt,
+        "start": start,
+        "end": today,
+        "provider": config.provider,
+    }
+    # A bounded job can run exactly on time and still have an open backfill.
+    # Group starts and successful finishes independently for midnight crossings.
+    activity = session.execute(
+        text("""
+        SELECT DISTINCT (started_at AT TIME ZONE 'UTC')::date AS attempted,
+            CASE WHEN status='succeeded' THEN (finished_at AT TIME ZONE 'UTC')::date END AS completed
+        FROM ingest_runs
+        WHERE mode=:mode AND checkpoint->>'format'=:format AND operation='refresh'
+          AND started_at < CAST(:end AS date) AT TIME ZONE 'UTC'
+          AND (started_at >= CAST(:start AS date) AT TIME ZONE 'UTC'
+               OR finished_at >= CAST(:start AS date) AT TIME ZONE 'UTC')
+    """),
+        params,
+    )
+    attempted, successful = set(), set()
+    for began, ended in activity:
+        if start <= began < today:
+            attempted.add(began)
+        if ended is not None and start <= ended < today:
+            successful.add(ended)
+    # Provider observations are shared across formats. Imported points cannot
+    # establish when this installation collected snapshots.
+    snapshots = None
+    if config.data_mode == "live" and config.provider != "none":
+        snapshots = list(
+            session.scalars(
+                text("""
+            SELECT DISTINCT snapshot_day FROM price_observations
+            WHERE provider=:provider AND origin='snapshot'
+              AND snapshot_day >= :start AND snapshot_day < :end
+            ORDER BY snapshot_day
+        """),
+                params,
+            )
+        )
+    expected = [start + timedelta(days=i) for i in range(days)]
+    return dict(
+        start=start,
+        end_exclusive=today,
+        attempted_refresh_days=sorted(attempted),
+        missing_attempt_days=[day for day in expected if day not in attempted],
+        successful_refresh_days=sorted(successful),
+        missing_refresh_days=[day for day in expected if day not in successful],
+        snapshot_provider=config.provider if snapshots is not None else None,
+        snapshot_days=snapshots,
+    )
+
+
 def _read_command(session: Session, config: Settings, args: argparse.Namespace) -> int:
     verify_dataset(session, config.data_mode)
     if args.command == "resolve":
@@ -144,6 +224,53 @@ def _read_command(session: Session, config: Settings, args: argparse.Namespace) 
         return 0
     filters = _query_filters(config, args)
     cohort = q.cohort_summary(session, filters)
+    if args.command == "status":
+        actual = session.execute(
+            text("SELECT current_database(), mode FROM dataset WHERE id=1")
+        ).first()
+        quality = q.quality(session, filters, include_examples=False)
+        latest = quality["last_run"]
+        if (
+            not actual
+            or actual[0] != args.expect_db
+            or actual[1] != args.expect_mode
+            or not latest
+            or latest["id"] != args.run_id
+        ):
+            raise ValueError("Unexpected database, dataset mode, or latest run ID")
+        daily = (
+            daily_check(session, config, filters.format, args.check_days)
+            if args.check_days
+            else None
+        )
+        print(
+            json.dumps(
+                dict(
+                    database=actual[0],
+                    data_mode=actual[1],
+                    format=filters.format,
+                    start=filters.start,
+                    end=filters.end,
+                    cohort=cohort,
+                    last_run=latest,
+                    daily_check=daily,
+                    last_completed_window=quality["last_completed_window"],
+                    last_price_run=quality["last_price_run"],
+                    pending_window=quality["pending_window"],
+                    last_successful_refresh=quality["last_successful_refresh"],
+                ),
+                default=str,
+            )
+        )
+        if args.since:
+            since = utc_timestamp(args.since)
+            if not since or latest["started_at"] < since:
+                raise ValueError("Invalid timestamp or latest run predates --since")
+        if cohort["valid_decks"] < args.min_decks or cohort["priced_identities"] < args.min_priced:
+            raise ValueError("Cohort below the requested coverage threshold")
+        if latest["status"] == "succeeded" and daily and daily["missing_refresh_days"]:
+            return 2
+        return {"succeeded": 0, "partial": 2, "running": 2}.get(latest["status"], 1)
     if args.command == "quality":
         print(
             json.dumps(
@@ -234,11 +361,14 @@ def main(argv: list[str] | None = None) -> int:
                         "dry_run": True,
                         "operation": operation,
                         "mode": config.data_mode,
+                        "app_env": config.app_env,
+                        "catalog_max_calls": config.catalog_max_calls,
                         "format": args.format,
                         "full": args.full,
                         "days": config.ingest_days,
                         "max_pages": config.max_pages,
                         "max_tournaments": config.max_tournaments,
+                        "recent_tournaments": config.recent_tournaments,
                         "price_provider": config.provider,
                         "max_price_calls": config.max_price_calls,
                     },
@@ -253,6 +383,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(json.dumps(result, default=str))
                 return {"succeeded": 0, "partial": 2, "failed": 1}[result["status"]]
             with Session(engine) as session:
+                session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
                 return _read_command(session, config, args)
         finally:
             engine.dispose()

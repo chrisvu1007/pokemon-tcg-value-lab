@@ -40,6 +40,13 @@ jobs:
       - run: docker compose config --quiet
       - run: docker compose up --build --wait --wait-timeout 120
       - run: python scripts/smoke_test.py
+      - run: for file in app/static/*.js; do node --check "$file" || exit 1; done
+      - run: node scripts/check_dashboard.mjs
+      - run: python scripts/export_demo.py
+      - run: python scripts/build_pages.py --out exports/tcg
+      - run: for file in exports/tcg/*.js; do node --check "$file" || exit 1; done
+      - run: node --check scripts/check_browser.mjs
+      - run: node --check scripts/check_demo.mjs
       - if: failure()
         run: docker compose ps -a && docker compose logs --no-color --tail 100
       - if: always()

@@ -37,39 +37,47 @@ def client(config: Settings, *, budget: int, **kwargs) -> JsonClient:
     return JsonClient(SOURCE, BASE, config, interval=6.1, budget=budget, headers=headers, **kwargs)
 
 
+def listing_page(http: JsonClient, fmt: Format, page: int) -> tuple[list[Listing], bool]:
+    seen = set()
+    data = http.request(
+        "tournaments", params={"game": "PTCG", "format": fmt, "limit": LIMIT, "page": page}
+    )
+    if not isinstance(data, list):
+        raise ProviderError(SOURCE, "listing_not_array")
+    new = []
+    for row in data:
+        if not isinstance(row, dict):
+            raise ProviderError(SOURCE, "listing_item_not_object")
+        if row.get("game") != "PTCG" or row.get("format") != fmt:
+            continue
+        key, stamp, players = (
+            row.get("id"),
+            utc_timestamp(row.get("date")),
+            nonnegative(row.get("players")),
+        )
+        if (
+            not isinstance(key, str)
+            or not EVENT_ID.fullmatch(key)
+            or stamp is None
+            or players is None
+        ):
+            raise ProviderError(SOURCE, "listing_item_invalid_identifier_date_or_size")
+        if key not in seen:
+            new.append(Listing(key, stamp, players))
+            seen.add(key)
+    return new, len(data) < LIMIT
+
+
 def listing_pages(http: JsonClient, fmt: Format, pages: int) -> Iterator[tuple[int, list[Listing]]]:
     seen = set()
     for page in range(1, pages + 1):
-        data = http.request(
-            "tournaments", params={"game": "PTCG", "format": fmt, "limit": LIMIT, "page": page}
-        )
-        if not isinstance(data, list):
-            raise ProviderError(SOURCE, "listing_not_array")
-        new = []
-        for row in data:
-            if not isinstance(row, dict):
-                raise ProviderError(SOURCE, "listing_item_not_object")
-            if row.get("game") != "PTCG" or row.get("format") != fmt:
-                continue
-            key, stamp, players = (
-                row.get("id"),
-                utc_timestamp(row.get("date")),
-                nonnegative(row.get("players")),
-            )
-            if (
-                not isinstance(key, str)
-                or not EVENT_ID.fullmatch(key)
-                or stamp is None
-                or players is None
-            ):
-                raise ProviderError(SOURCE, "listing_item_invalid_identifier_date_or_size")
-            if key not in seen:
-                new.append(Listing(key, stamp, players))
-                seen.add(key)
+        items, short = listing_page(http, fmt, page)
+        new = [item for item in items if item.id not in seen]
+        seen.update(item.id for item in new)
         if not new:
             return
         yield page, new
-        if len(data) < LIMIT:
+        if short:
             return
 
 

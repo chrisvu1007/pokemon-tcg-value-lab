@@ -10,6 +10,7 @@ from app.config import Format, PriceProvider, Settings
 from app.domain import PRICE_MARKETS
 
 VALUE_FORMULA = "(100 × usage_rate) / max(reference_price_usd, price_floor_usd)"
+UsageSort = Literal["usage", "copies", "win_rate", "top_k", "name"]
 RankSort = Literal["value", "usage", "price", "win_rate", "copies", "name"]
 Category = Literal["pokemon", "trainer", "energy"]
 
@@ -19,7 +20,9 @@ class Filters(BaseModel):
     end: date
     format: Format = "STANDARD"
     min_event_players: int = Field(ge=1, le=10000)
+    important_only: bool = False
     archetype: str | None = Field(default=None, min_length=1, max_length=160)
+    family: str | None = Field(default=None, min_length=1, max_length=160)
     min_support: int = Field(ge=1, le=100000)
     top_k: int = Field(ge=1, le=1000)
     price_as_of: AwareDatetime
@@ -62,27 +65,42 @@ class Filters(BaseModel):
             raise ValueError("price_provider is unavailable in this deployment")
         return filters
 
-    def sql_params(self, deck_scope: int | None = None) -> dict:
+    def sql_params(self, deck_scope: int | None = None, *, event_scope: int | None = None) -> dict:
         return {
             **self.model_dump(),
             "market": PRICE_MARKETS.get(self.price_provider, "disabled"),
             "start_at": datetime(self.start.year, self.start.month, self.start.day, tzinfo=UTC),
             "end_at": datetime(self.end.year, self.end.month, self.end.day, tzinfo=UTC),
             "deck_scope": deck_scope,
+            "event_scope": event_scope,
         }
 
 
 COHORT = """
 WITH events AS (
-    SELECT * FROM tournaments
+    SELECT t.* FROM tournaments t LEFT JOIN championships ch ON ch.tournament_id=t.id
     WHERE game = 'PTCG' AND format = :format AND reported_players >= :min_event_players
+      AND ch.country IS DISTINCT FROM 'JP'
+      AND (NOT :important_only OR (
+          ch.official AND ch.in_person AND ch.division='masters'
+          AND ch.tier IN ('worlds','international','regional','special')
+          AND ch.country ~ '^[A-Z]{2}$' AND ch.standings_url <> ''
+          AND t.format='STANDARD' AND t.reported_players >= 256
+          AND coalesce(t.platform,'') NOT IN ('PTCGL','PTCGO')
+      ))
       AND starts_at >= :start_at AND starts_at < :end_at
+      AND (CAST(:event_scope AS integer) IS NULL OR id = :event_scope)
 ),
 entries_in_scope AS (
-    SELECT e.*, t.reported_players, d.id AS deck_id, d.validation_status, d.total_quantity
+    SELECT e.*, coalesce(v.family,e.archetype) AS family, v.label IS NOT NULL AS reviewed,
+           t.reported_players, d.id AS deck_id, d.validation_status, d.total_quantity
     FROM events t JOIN entries e ON e.tournament_id = t.id
+    LEFT JOIN deck_variants v
+      ON v.source=CASE WHEN t.source='championship' THEN 'limitless' ELSE t.source END
+      AND v.format=t.format AND v.label=e.archetype
     LEFT JOIN decks d ON d.entry_id = e.id
     WHERE (CAST(:archetype AS text) IS NULL OR e.archetype = :archetype)
+      AND (CAST(:family AS text) IS NULL OR coalesce(v.family,e.archetype) = :family)
       AND (CAST(:deck_scope AS integer) IS NULL OR d.id = :deck_scope)
 ),
 eligible AS (
@@ -105,6 +123,53 @@ used_printings AS (
     FROM scoped_items WHERE identity_id IS NOT NULL GROUP BY identity_id
 )
 """
+
+# A collection snapshot describes all retained events of this format, independent
+# of a rolling dashboard window or future changes in the provider's catalog.
+COLLECTION_TOTALS = (
+    COHORT
+    + """
+SELECT
+    (SELECT COUNT(*) FROM events) AS tournaments,
+    (SELECT COUNT(*) FROM eligible) AS valid_decks,
+    (SELECT COUNT(*) FROM (
+        SELECT deck_id FROM scoped_items GROUP BY deck_id
+        HAVING SUM(quantity) FILTER (WHERE identity_id IS NOT NULL) = 60
+    ) mapped) AS fully_mapped_decks,
+    COUNT(DISTINCT source_ref_id) AS distinct_refs,
+    COUNT(DISTINCT source_ref_id) FILTER (WHERE identity_id IS NOT NULL) AS matched_refs,
+    COALESCE(SUM(quantity),0) AS copies_total,
+    COALESCE(SUM(quantity) FILTER (WHERE identity_id IS NOT NULL),0) AS mapped_copies
+FROM scoped_items
+"""
+)
+
+COLLECTION_HISTORY = """
+SELECT id, operation, status, started_at, finished_at, checkpoint->'coverage' AS coverage,
+       (counters->>'events_remaining')::int AS events_remaining,
+       (counters->>'discovery_complete')::int AS discovery_complete
+FROM ingest_runs WHERE mode=:mode AND checkpoint->>'format'=:format
+"""
+
+
+def collection_totals(session: Session, fmt: Format) -> dict:
+    return one(
+        session,
+        COLLECTION_TOTALS,
+        {
+            "format": fmt,
+            "min_event_players": 0,
+            "important_only": False,
+            "top_k": 1,
+            "archetype": None,
+            "family": None,
+            "event_scope": None,
+            "deck_scope": None,
+            "start_at": datetime.min.replace(tzinfo=UTC),
+            "end_at": datetime.max.replace(tzinfo=UTC),
+        },
+    )
+
 
 PRICES = """
 , latest_by_variant AS (
@@ -225,6 +290,10 @@ SELECT
     (SELECT COALESCE(SUM(quantity), 0) FROM scoped_items WHERE identity_id IS NOT NULL) AS mapped_copies,
     (SELECT COUNT(DISTINCT source_ref_id) FROM scoped_items) AS distinct_refs,
     (SELECT COUNT(DISTINCT source_ref_id) FROM scoped_items WHERE identity_id IS NOT NULL) AS matched_refs,
+    (SELECT COUNT(*) FROM (
+        SELECT deck_id FROM scoped_items GROUP BY deck_id
+        HAVING SUM(quantity) FILTER (WHERE identity_id IS NOT NULL) = 60
+    ) mapped) AS fully_mapped_decks,
     (SELECT COUNT(*) FROM used_printings) AS mapped_identities,
     (SELECT COUNT(*) FROM used_printings u JOIN reference_prices p USING (identity_id)) AS priced_identities,
     (SELECT MAX(fetched_at) FROM events) AS latest_tournament_fetch,
@@ -261,6 +330,20 @@ RANK_ORDER = {
     "name": "lower(display_name), id",
 }
 
+USAGE_SELECT = """
+SELECT ci.id, ci.display_name, ci.category, ci.basic_energy, s.*,
+       s.decks_with_card::numeric / NULLIF((SELECT COUNT(*) FROM eligible), 0) AS usage_rate,
+       s.decks_with_record::numeric / NULLIF(s.decks_with_card, 0) AS record_coverage
+FROM stats s JOIN card_identities ci ON ci.id = s.identity_id
+WHERE s.decks_with_card >= :min_support AND (:include_basic_energy OR NOT ci.basic_energy)
+  AND (CAST(:name AS text) IS NULL OR position(lower(:name) in lower(ci.display_name)) > 0)
+"""
+USAGE_ORDER = {
+    "usage": "decks_with_card DESC, copies_total DESC, id",
+    "top_k": "top_k_rate DESC NULLS LAST, decks_with_card DESC, id",
+    **{key: RANK_ORDER[key] for key in ("copies", "win_rate", "name")},
+}
+
 CARD_STATS_SQL = (
     COHORT_PRICING
     + STATS
@@ -276,6 +359,12 @@ SELECT ci.id, ci.display_name, ci.category, ci.basic_energy,
        COALESCE(s.match_denominator, 0) AS match_denominator, s.match_win_rate,
        COALESCE(s.top_denominator, 0) AS top_denominator, s.top_k_rate,
        COALESCE(s.top_placements, 0) AS top_placements,
+       ARRAY(
+           SELECT json_build_object('archetype', e.family, 'decks', COUNT(*),
+                                    'decks_with_card', COUNT(r.deck_id))
+           FROM eligible e LEFT JOIN resolved r ON r.deck_id=e.deck_id AND r.identity_id=:identity
+           GROUP BY e.family ORDER BY COUNT(*) DESC, e.family NULLS LAST LIMIT 8
+       ) AS archetype_usage,
 """
     + PRICE_JSON
     + ","
@@ -289,47 +378,78 @@ WHERE ci.id = :identity AND EXISTS (SELECT 1 FROM card_printings p WHERE p.ident
 """
 )
 
-COSTS = """
+# Estimates are display-only. Never add them to reference_prices or observed history.
+ESTIMATES = """
+, peers AS (
+    SELECT p.category, p.rarity, c.basic_energy,
+           round((percentile_cont(0.5) WITHIN GROUP (ORDER BY rp.amount))::numeric, 2) AS median
+    FROM reference_prices rp JOIN card_printings p ON p.id=rp.printing_id
+    JOIN card_identities c ON c.id=rp.identity_id
+    WHERE rp.amount > 0 AND nullif(trim(p.rarity),'') IS NOT NULL
+    GROUP BY p.category,p.rarity,c.basic_energy HAVING count(*) >= 3
+), estimates AS (
+    SELECT p.id AS printing_id, peers.median AS amount
+    FROM card_printings p JOIN card_identities c ON c.id=p.identity_id
+    JOIN peers ON peers.category=p.category AND peers.rarity=p.rarity
+        AND peers.basic_energy=c.basic_energy
+    WHERE peers.median > 0
+)
+"""
+
+COSTS = (
+    ESTIMATES
+    + """
 , deck_costs AS (
     SELECT d.deck_id,
+           CASE WHEN sum(si.quantity) FILTER (WHERE rp.id IS NOT NULL OR est.amount IS NOT NULL) = 60
+                  AND count(rp.id) < count(*)
+                THEN sum(si.quantity * coalesce(rp.amount,est.amount)) END AS approximate_cost,
            COALESCE(SUM(si.quantity * rp.amount), 0) AS known_subtotal,
            COALESCE(SUM(si.quantity) FILTER (WHERE si.identity_id IS NOT NULL), 0) AS mapped_copies,
            COALESCE(SUM(si.quantity) FILTER (WHERE rp.id IS NOT NULL), 0) AS priced_copies,
            SUM(si.quantity * rp.amount) FILTER (WHERE rp.id IS NOT NULL) AS sum_price
     FROM eligible d LEFT JOIN scoped_items si ON si.deck_id = d.deck_id
     LEFT JOIN reference_prices rp ON rp.identity_id = si.identity_id
+    LEFT JOIN estimates est ON est.printing_id=si.printing_id
     GROUP BY d.deck_id
 )
 """
+)
 
 DECKS_SQL = (
     COHORT_PRICING
     + COSTS
     + """
 SELECT e.deck_id AS id, e.tournament_id, e.archetype, e.finish_position AS "placing", t.name AS tournament_name,
-       e.total_quantity, e.validation_status, dc.mapped_copies, dc.known_subtotal,
+       e.total_quantity, e.validation_status, dc.mapped_copies, dc.known_subtotal, dc.approximate_cost,
        dc.priced_copies, dc.priced_copies::numeric / 60 AS price_coverage,
        CASE WHEN dc.priced_copies = 60 THEN dc.sum_price END AS complete_estimate
 FROM eligible e JOIN deck_costs dc USING (deck_id) JOIN events t ON t.id = e.tournament_id
 """
 )
 
-ARCHETYPES_SQL = (
-    COHORT_PRICING
-    + COSTS
-    + """
-SELECT e.archetype, COUNT(*) AS decks,
+
+def group_summary(by_family: bool = False) -> str:
+    key = "e.family" if by_family else "e.archetype"
+    return (
+        COHORT_PRICING
+        + COSTS
+        + f"""
+SELECT {key} AS archetype, COUNT(*) AS decks,
        COUNT(*)::numeric / NULLIF((SELECT COUNT(*) FROM eligible), 0) AS usage_rate,
        COUNT(*) FILTER (WHERE dc.priced_copies = 60) AS complete_decks,
        (percentile_cont(0.5) WITHIN GROUP (ORDER BY dc.sum_price)
            FILTER (WHERE dc.priced_copies = 60))::numeric(14,4) AS median_complete_cost,
        SUM(dc.priced_copies)::numeric / NULLIF(60 * COUNT(*), 0) AS price_coverage,
 """
-    + RECORD_METRICS
-    + """
-FROM eligible e JOIN deck_costs dc USING (deck_id) GROUP BY e.archetype
+        + RECORD_METRICS
+        + f"""
+FROM eligible e JOIN deck_costs dc USING (deck_id) GROUP BY {key}
 """
-)
+    )
+
+
+ARCHETYPES_SQL = group_summary()
 
 EVENTS_SQL = (
     COHORT
@@ -413,12 +533,27 @@ def page(
     return records, {"limit": limit, "offset": offset, "total": total}
 
 
-def cohort_summary(session: Session, filters: Filters, deck_scope: int | None = None) -> dict:
-    summary = one(session, COHORT_PRICING + COHORT_SELECT, filters.sql_params(deck_scope))
+def cohort_summary(
+    session: Session,
+    filters: Filters,
+    deck_scope: int | None = None,
+    *,
+    event_scope: int | None = None,
+) -> dict:
+    summary = one(
+        session,
+        COHORT_PRICING + COHORT_SELECT,
+        filters.sql_params(deck_scope, event_scope=event_scope),
+    )
+    return with_coverage(summary)
+
+
+def with_coverage(summary: dict) -> dict:
     for field, numerator, denominator in (
         ("deck_coverage", "valid_decks", "entries"),
         ("mapping_coverage", "matched_refs", "distinct_refs"),
         ("copy_mapping_coverage", "mapped_copies", "copies_total"),
+        ("full_mapping_coverage", "fully_mapped_decks", "valid_decks"),
         ("price_coverage", "priced_identities", "mapped_identities"),
     ):
         summary[field] = (
@@ -427,6 +562,47 @@ def cohort_summary(session: Session, filters: Filters, deck_scope: int | None = 
             else None
         )
     return summary
+
+
+def usage_query(sort: UsageSort) -> str:
+    # Keep PostgreSQL decimals intact for the metrics. Only the summary (counts and
+    # timestamps) is nested to avoid colliding with card-level decks_with_record.
+    order = USAGE_ORDER[sort]
+    return (
+        COHORT_PRICING
+        + STATS
+        + f"""
+    , matches AS ({USAGE_SELECT}),
+      summary AS ({COHORT_SELECT})
+    SELECT row_to_json(summary) AS cohort_counts, (SELECT COUNT(*) FROM matches) AS page_total,
+           page.*
+    FROM summary LEFT JOIN (
+        SELECT * FROM matches ORDER BY {order} LIMIT :page_limit OFFSET :page_offset
+    ) page ON TRUE
+    ORDER BY {order}
+    """
+    )
+
+
+def usage_page(
+    session: Session, filters: Filters, sort: UsageSort, name: str | None, limit: int, offset: int
+) -> tuple[list[dict], dict, dict]:
+    records = rows(
+        session,
+        usage_query(sort),
+        {
+            **filters.sql_params(),
+            "name": name,
+            "page_limit": limit,
+            "page_offset": offset,
+        },
+    )
+    # LEFT JOIN preserves the denominator and total even for an empty/past-end page.
+    summary = with_coverage(records[0]["cohort_counts"])
+    paging = {"limit": limit, "offset": offset, "total": records[0]["page_total"]}
+    for record in records:
+        del record["cohort_counts"], record["page_total"]
+    return records if records[0]["id"] is not None else [], paging, summary
 
 
 def ranking_coverage(session: Session, filters: Filters) -> dict:
@@ -485,7 +661,7 @@ def quality(session: Session, filters: Filters, *, include_examples: bool = True
         else []
     )
     runs = """
-        SELECT id, operation, stage, status, started_at, finished_at, counters, errors
+        SELECT id, operation, stage, status, started_at, finished_at, cutoff, counters, errors
         FROM ingest_runs WHERE checkpoint->>'format' = :format
     """
     price_counts = one(
@@ -500,11 +676,47 @@ def quality(session: Session, filters: Filters, *, include_examples: bool = True
     )
     return {
         "mapping_statuses": statuses,
+        "unresolved_reasons": rows(
+            session,
+            COHORT
+            + """
+            SELECT COALESCE(r.reason, r.status) AS reason, COUNT(DISTINCT r.id) AS distinct_refs,
+                   SUM(i.quantity) AS copies
+            FROM scoped_items i JOIN source_card_refs r ON r.id = i.source_ref_id
+            WHERE r.identity_id IS NULL GROUP BY 1 ORDER BY copies DESC, reason
+        """,
+            params,
+        ),
         "excluded_decks": exclusions,
         "unresolved_examples": examples,
         "ranking": ranking_coverage(session, filters),
         "price_counts": price_counts,
+        "last_completed_window": one(
+            session,
+            """
+            SELECT id, start_at, cutoff, completed_at, completed_run_id AS run_id, min_players
+            FROM event_windows WHERE format = :format AND completed_at IS NOT NULL
+            ORDER BY cutoff DESC, id DESC LIMIT 1
+        """,
+            params,
+        ),
+        "pending_window": one(
+            session,
+            """
+            SELECT w.id, w.start_at, w.cutoff, w.min_players, w.exhausted AS discovery_complete,
+                   COUNT(e.source_id) AS discovered,
+                   COUNT(e.source_id) FILTER (WHERE NOT e.done) AS remaining
+            FROM event_windows w LEFT JOIN event_work e ON w.id=e.window_id
+            WHERE w.format = :format AND w.completed_at IS NULL GROUP BY w.id
+        """,
+            params,
+        ),
         "last_run": one(session, runs + " ORDER BY id DESC LIMIT 1", params),
+        "last_price_run": one(
+            session,
+            runs + " AND counters->>'price_due' IS NOT NULL ORDER BY id DESC LIMIT 1",
+            params,
+        ),
         "last_successful_refresh": one(
             session,
             runs

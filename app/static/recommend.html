@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deck finder · TCG Value Lab</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/recommend.css">
+  <script type="module" src="/static/recommend.js"></script>
+  <link rel="stylesheet" href="/static/site.css">
+  <script type="module" src="/static/site.js"></script>
+</head>
+<body>
+  <main class="frame finder">
+    <section class="intro"><div>
+      <span class="mode" id="dataset">Standard · Loading</span>
+      <h1>Find a deck</h1>
+      <p>Compare tournament decks by placement and the cost of cards you still need.</p>
+    </div></section>
+    <section class="inline-owned" id="collection">
+      <label><input type="checkbox" id="use-owned" checked> Use my collection <span id="owned-count"></span></label>
+      <a href="/collection">Manage cards &#8599;</a>
+      <small id="save-note" role="status"></small>
+    </section>
+    <form id="search">
+      <h2>Search criteria</h2>
+      <label>Rank by<select name="mode"><option value="value">Value for money</option><option value="performance">Placement only</option></select></label>
+      <label><span>Budget (USD) <output id="cap" for="budget">Unlimited</output></span>
+        <input id="budget" name="budget" type="range" min="0" max="251" step="1" value="251">
+      </label>
+      <label>Deck family<select name="family"><option value="">All families</option></select></label>
+      <label>Variant<select name="archetype"><option value="">All variants</option></select></label>
+      <label>Contains Pokémon<select name="pokemon"><option value="">Any Pokémon</option></select></label>
+      <label>Min. entries per family<input type="number" name="min_support" min="1" max="100000" placeholder="Default"></label>
+      <label>Show<select name="split_variants"><option value="false">One list per family</option><option value="true">One list per variant</option></select></label>
+      <label>Prioritize rotation safety?<select name="rotation"><option value="false">No</option><option value="true">Yes</option></select></label>
+      <label class="major"><input type="checkbox" name="important_only" value="true">
+        <span>Important tournaments only <small>Masters · Standard · 256+ players · 180 days</small></span>
+      </label>
+      <button type="submit" class="primary">Find decks</button>
+      <button type="reset" class="quiet">Reset</button>
+    </form>
+    <div id="summary" role="status" aria-live="polite">Checking tournament results…</div>
+    <section id="picks" aria-label="Recommended decks"></section>
+    <details id="method">
+      <summary>How recommendations work</summary>
+      <p><b>Important tournaments</b> include official in-person World, International, Regional and Special Championships. We use a 256-player minimum for this analysis. It is not an official cutoff. Only published top 16 lists are sampled. Japanese events are indexed separately because release dates and format timing differ.</p>
+      <p><b>Approximate totals</b> use the median fresh price of at least three other cards of the same category and rarity for each missing copy. Basic Energy is grouped separately. These estimates never count as quotes or qualify a deck for a budget.</p>
+      <p><b>Deck families</b> group related tournament labels. For example, Dragapult Blaziken is a variant of Dragapult. Each result is one exact submitted list. Use the variant view to compare builds within a family.</p>
+      <p><b>Value for money</b> compares what you still need to buy. Each candidate gets its own use of your collection. Only missing copies need fresh quotes, including Energy. The cheapest matching list per family qualifies by default. Efficient picks compare purchase cost, family placement and optional rotation exposure.</p>
+      <p><b>Rotation safety</b> models the loss of Standard mark H. This scenario has no confirmed date here. Known legal later printings in the same reviewed identity protect a card. Basic Energy stays. Missing marks and unreviewed reprints can affect the result.</p>
+      <p>With Yes, we prioritize fewer exposed family core cards, then fewer additional variant core cards, then weighted copies in the family and variant. Core means present in at least 80% of that group’s fully mapped submissions, with at least two submissions. Each copy is weighted by the share of lists running that many copies. Frequency is a proxy for reliance.</p>
+      <p><b>Placement only</b> selects the highest average placing list in each group, even if prices are missing. A budget always requires complete prices and switches the ranking to value. In a tie we prefer better list performance, then more submissions.</p>
+      <p><b>Placement</b> averages finishes from last (0%) to first (100%). The minimum and ranking use all placed family entries before buyer filters. Variant and list results are shown separately. List evidence combines equivalent identities and quantities within a variant. The best finish supplies the example. Small samples can be misleading.</p>
+      <p><b>Reuse</b> measures average shared copies including Energy, separately for sibling variants and unrelated families. Each pair shares only the smaller quantity of each identity. A dash means there are no comparisons.</p>
+      <p>Only fully mapped, named lists qualify. Unreviewed labels stay separate. “Other” is excluded. Pokémon filters match the exact card name. USD estimates exclude fees, shipping and taxes. Check current legality before buying. <a href="/methodology">Pricing and mapping details</a></p>
+    </details>
+  </main>
+</body>
+</html>

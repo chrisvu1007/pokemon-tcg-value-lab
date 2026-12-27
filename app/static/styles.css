@@ -21,6 +21,29 @@ a { color: inherit; text-underline-offset: .22em; }
 button, input, select { font: inherit; }
 button, summary, select { cursor: pointer; }
 button:disabled { cursor: default; opacity: .45; }
+button.preview-name {
+  font: inherit; color: var(--aqua); background: transparent; padding: 0; border: 0;
+  text-decoration: underline dotted; text-underline-offset: 4px; text-align: left;
+}
+button.preview-name:is(:hover,:focus-visible) { color: var(--accent); text-decoration-style: solid; }
+.card-preview:popover-open {
+  display: grid; grid-template-columns: 36% 1fr; gap: 12px; position: fixed; inset: auto;
+  margin: 0; width: min(430px, 100vw - 20px); max-height: calc(100dvh - 20px);
+  padding: 14px; border-radius: 15px; border: 1px solid #495574; background: var(--surface);
+  box-shadow: 0 14px 45px #050713a6; color: var(--muted); font: 13px/1.45 "Segoe UI", sans-serif;
+  overflow: auto; white-space: normal; text-align: left; overflow-wrap: anywhere;
+}
+.preview-art {
+  aspect-ratio: 5/7; display: grid; place-items: center; align-self: center;
+  border-radius: 8px; background: var(--soft); text-align: center;
+}
+.preview-art img { width: 100%; border-radius: inherit; }
+.card-preview strong { color: var(--text); font-size: 16px; }
+.card-preview b { color: var(--aqua); font-size: 20px; display: block; margin-top: 8px; }
+.card-preview b + div { margin-bottom: 9px; }
+.preview-chart { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 9px; }
+.preview-chart strong { font-size: 14px; }
+.card-preview .preview-chart canvas { display: block; width: 100%; margin: 5px 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .frame { width: min(1260px, calc(100% - 72px)); margin-inline: auto; }
 .masthead { border-bottom: 1px solid var(--line); background: #151926; }
@@ -159,3 +182,47 @@ dialog::backdrop { background: #090c16bd; }
   th, td { padding-inline: 9px; }
 }
 
+
+/* The same 0–100% scale is used for every proportion. */
+.intro { padding-block: 22px 18px; }
+.intro h1 { font-size: clamp(2rem, 4.6vw, 3rem); }
+.intro p { margin-top: 6px; }
+#run-state { color: var(--aqua); font-weight: 650; margin-bottom: 5px; }
+.metrics strong { color: var(--aqua); font-variant-numeric: tabular-nums; }
+.insights { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.insights article { padding: 14px 17px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.panel-head h2 { font-size: 1.03rem; letter-spacing: -.02em; }
+.panel-head a, .panel-head button { color: var(--accent); font-size: .77rem; }
+.insights p { font-size: .78rem; color: var(--muted); margin: 3px 0 9px; }
+.bar-row { display: grid; align-items: center; gap: 10px; padding-block: 3px; font-size: .8rem;
+  grid-template-columns: minmax(0, 1.35fr) minmax(45px, 1fr) 7.7em 4.3em; font-variant-numeric: tabular-nums; }
+.bar-row > :first-child { overflow-wrap: anywhere; line-height: 1.3; }
+.bar-row small, .bar-row strong { text-align: right; }
+.bar-row small { color: var(--muted); font-size: .74rem; }
+.track { display: block; width: 100%; height: 7px; border-radius: 4px; overflow: hidden; background: #303b51; }
+.track span { display: block; height: 100%; background: var(--aqua); border-radius: inherit; }
+#mapping .track span { background: var(--accent); }
+#mapping .bar-row { padding-block: 7px; }
+.usage-share { display: grid; grid-template-columns: minmax(65px, 1fr) 4.5em; align-items: center; gap: 8px; }
+.usage-share strong { color: var(--aqua); }
+.quality { margin-bottom: 13px; }
+.quality summary:hover { color: var(--text); }
+.view-controls input[type=search] { max-width: 180px; }
+@media (max-width: 960px) {
+  .insights { grid-template-columns: 1fr; }
+  .results-bar, .section-heading { flex-wrap: wrap; }
+}
+@media (max-width: 550px) {
+  .insights article { padding: 12px; }
+  .bar-row { grid-template-columns: minmax(0, 1fr) auto 4em; gap: 4px; padding-block: 6px; }
+  .bar-row .track { grid-row: 2; grid-column: 1/-1; height: 5px; }
+  .header-inner { gap: 8px; flex-wrap: wrap; padding-block: 10px; }
+  .masthead nav { font-size: .78rem; }
+  .view-controls { width: 100%; }
+  .view-controls label { flex: 1; }
+  .view-controls input[type=search] { max-width: none; }
+  .refresh { white-space: normal; }
+  #run-state { display: block; }
+  .pagination { flex-wrap: wrap; }
+}

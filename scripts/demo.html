@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>TCG Value Lab · Portfolio demo</title>
+<style>
+/* theme */
+main { padding-block:32px; }
+.intro h1 { font-size:clamp(2rem,4.6vw,3.5rem); }
+.head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; }
+.options { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); margin-block:18px; }
+#story { color:var(--aqua); font-size:1.1rem; font-weight:650; }
+#counter { color:var(--muted); }
+#foot { margin:20px 0; max-width:88ch; font-size:.9rem; color:var(--muted); }
+#foot p { margin-bottom:8px; }
+#foot strong { color:var(--text); }
+th,td { white-space:nowrap; }
+td:first-child { font-weight:650; }
+td:first-child small { font-weight:400; }
+</style>
+</head>
+<body>
+<main class="frame">
+<div class="head">
+  <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>TCG Value Lab</div>
+  <span class="mode">OFFLINE / SYNTHETIC</span>
+</div>
+<section class="intro">
+  <div><h1>Which cards earn their price?</h1>
+  <p>Explore 12 invented Pokémon TCG decks from three tournaments. Change the archetype to see how a card’s usage and value change.</p></div>
+  <button type="button" id="reset" class="outline">Reset demo</button>
+</section>
+<div class="options">
+  <label>Archetype<select id="group"></select></label>
+  <label>Sort by<select id="sort"><option value="score">Usage per dollar</option><option value="support">Usage</option><option value="copies">Copies</option><option value="rate">Match win rate</option></select></label>
+  <label>Minimum decks<select id="min"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label>
+  <label>Find a card<input type="search" id="search" placeholder="Try Signal Beacon"></label>
+</div>
+<section class="results">
+  <div class="section-heading"><div aria-live="polite"><h2 id="story"></h2><p id="counter"></p></div></div>
+  <div class="table-wrap" tabindex="0" aria-label="Card results">
+    <table>
+      <thead><tr><th>Card</th><th class="numeric">Usage</th><th class="numeric">Decks</th><th class="numeric">Copies</th><th class="numeric">Match win rate</th><th class="numeric">Price</th><th class="numeric">Usage / USD</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</section>
+<section id="foot">
+  <p><strong>How to read this.</strong> A card in 3 of 4 decks has 75% usage. At $0.50 its score is 150 percentage points per dollar. The price floor here is <span id="floor"></span>. A dash means the observation is unavailable. Basic Energy is excluded.</p>
+  <p><strong>What the results mean.</strong> Match win rate uses wins divided by wins plus losses for entries with the card. Ties are shown separately. These small samples illustrate associations and cannot establish a card’s effect on winning.</p>
+  <p>Generated from the local Python, FastAPI and PostgreSQL dashboard. All tournament results, cards and prices are synthetic. This snapshot works offline.</p>
+</section>
+</main>
+<script>
+const groups = /* data */;
+const byId = id => document.getElementById(id);
+const pct = n => n == null ? "—" : (100 * n).toFixed(1) + "%";
+for (const [index,g] of groups.entries()) byId("group").add(new Option(g.name, index));
+function draw() {
+  const group = groups[byId("group").value];
+  const key = byId("sort").value;
+  const query = byId("search").value.trim().toLowerCase();
+  const cards = group.cards.filter(row => row.support >= Number(byId("min").value) && row.name.toLowerCase().includes(query));
+  cards.sort((a,b) => (b[key] ?? -1) - (a[key] ?? -1) || a.name.localeCompare(b.name));
+  byId("story").textContent = cards.length ? group.name + " · " + group.decks + " eligible decks" : "No matches. Try a lower minimum or clear search.";
+  byId("counter").textContent = cards.length + " cards shown · " + cards.filter(row=>row.price==null).length + " without a price";
+  byId("floor").textContent = "$"+Number(group.floor).toFixed(2);
+  byId("rows").replaceChildren();
+  for (const card of cards) {
+    const tr = byId("rows").insertRow();
+    function cell(value, note) {
+      const td = tr.insertCell();
+      td.textContent = value;
+      if (tr.cells.length > 1) td.className = "numeric";
+      if (note) {
+        const small = document.createElement("small");
+        small.textContent = note;
+        td.append(small);
+      }
+      return td;
+    }
+    cell(card.name, card.category);
+    const share = card.support / group.decks;
+    const usage = cell("");
+    const holder = document.createElement("div");
+    holder.className = "usage-share";
+    const track = document.createElement("span");
+    track.className = "track";
+    const fill = document.createElement("span");
+    fill.style.width = 100 * share + "%";
+    track.append(fill);
+    const rate = document.createElement("strong");
+    rate.textContent = pct(share);
+    holder.append(track,rate);
+    usage.append(holder);
+    cell(card.support+" / "+group.decks);
+    cell(card.copies);
+    cell(pct(card.rate), card.wins+" W / "+card.losses+" L / "+card.ties+" T");
+    cell(card.price == null ? "—" : "$"+Number(card.price).toFixed(2));
+    cell(card.score == null ? "—" : Number(card.score).toFixed(1)).classList.add("score");
+  }
+}
+document.querySelectorAll("select,input").forEach(input => input.addEventListener("input",draw));
+byId("reset").onclick = () => {
+  byId("group").selectedIndex = byId("sort").selectedIndex = 0;
+  byId("min").value = "2";
+  byId("search").value = "";
+  draw();
+};
+draw();
+</script>
+</body>
+</html>

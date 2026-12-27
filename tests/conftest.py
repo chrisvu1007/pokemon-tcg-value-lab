@@ -51,7 +51,9 @@ def postgres() -> Iterator[tuple[Engine, Settings]]:
 def empty_pg(postgres) -> tuple[Engine, Settings]:
     engine, settings = postgres
     with engine.begin() as connection:
-        names = ", ".join(Base.metadata.tables)
+        names = ", ".join(
+            t for t in Base.metadata.tables if t not in {"deck_families", "deck_variants"}
+        )
         connection.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
     return engine, settings
 

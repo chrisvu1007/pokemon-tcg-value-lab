@@ -17,6 +17,10 @@ from app.models import (
 )
 
 
+class AllStandingsQuarantined(ValueError):
+    """A replacement cannot be reconciled with any existing participant."""
+
+
 def _upsert_id(session: Session, model: type, keys: tuple[str, ...], values: dict) -> int:
     statement = insert(model).values(**values)
     return session.scalar(
@@ -55,6 +59,20 @@ def store_event(
     fetched_at: datetime,
     quarantined: int = 0,
 ) -> dict[str, int]:
+    # Reject the entire revision before changing metadata or the fetch time.
+    # A first import can still record the absence of any usable standings.
+    if (
+        not standings
+        and quarantined > 0
+        and session.scalar(
+            select(Entry.id)
+            .join(Tournament)
+            .where(Tournament.source == event.source, Tournament.source_id == event.source_id)
+            .limit(1)
+        )
+        is not None
+    ):
+        raise AllStandingsQuarantined
     tournament = _upsert_id(
         session,
         Tournament,

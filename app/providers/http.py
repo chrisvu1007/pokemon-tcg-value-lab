@@ -57,6 +57,7 @@ class JsonClient:
         budget: int,
         headers: dict[str, str] | None = None,
         record: Callable[[str], None] | None = None,
+        defer: Callable[[float], None] | None = None,
         reserve: Callable[[], None] | None = None,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
@@ -68,6 +69,7 @@ class JsonClient:
         self.budget = budget
         self.settings = settings
         self.reserve = reserve
+        self.defer = defer
         self.record = record
         self.next_request = 0.0
         self.stopped = False
@@ -140,6 +142,8 @@ class JsonClient:
                 told_to_wait = retry_after_seconds(response.headers, datetime.now(UTC))
                 if told_to_wait is not None:
                     self.next_request = max(self.next_request, monotonic() + told_to_wait)
+                    if self.defer and told_to_wait > 0:
+                        self.defer(told_to_wait)
                 if response.is_success:
                     self.transient_failures = 0
                     try:
@@ -150,6 +154,8 @@ class JsonClient:
                 if response.status_code not in {408, 429} and not response.is_server_error:
                     if response.status_code in {401, 403}:
                         self.stopped = True
+                        if self.defer:
+                            self.defer(120)
                     raise error
                 if told_to_wait is not None and told_to_wait > self.settings.request_max_wait:
                     self.stopped = True
@@ -160,4 +166,6 @@ class JsonClient:
         self.transient_failures += 1
         if self.last_status == 429 or self.transient_failures >= 3:
             self.stopped = True
+            if self.defer:
+                self.defer(120)
         raise error or ProviderError(self.name, "request_failed")
