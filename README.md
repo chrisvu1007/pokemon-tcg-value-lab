@@ -8,7 +8,19 @@ Explore which Pokémon TCG cards appear in tournament decks, how those decks per
 
 ![Tournament spotlight on the public site](docs/spotlight.png)
 
-## Production architecture
+## Phase 2 · Live on AWS
+
+[Engineering report](docs/phase2-report.md) | [CI results](https://github.com/chrisvu1007/pokemon-tcg-value-lab/actions/workflows/ci.yml) | [SQL benchmarks](docs/benchmarks.md)
+
+**Production snapshot, December 28, 2026 UTC**
+
+| Tournaments | Deck records | Deck-item rows | Price observations | Printings with prices |
+| ---: | ---: | ---: | ---: | ---: |
+| 48 | 2,838 | 70,443 | 2,812 | 839 |
+
+Python jobs collect tournaments and prices independently of page visits. FastAPI reads stored results from PostgreSQL. GitHub Actions tests each push, and the Ohio host checks for approved builds every 30 minutes.
+
+### Production architecture
 
 ```mermaid
 flowchart LR
@@ -21,9 +33,9 @@ flowchart LR
   D --> B[Private versioned backups]
 ```
 
-The API and database share one AWS Lightsail server in Ohio. A separate collector writes to PostgreSQL. Page views read stored data and never request new market quotes. The server runs a daily tournament refresh, eight bounded pricing batches including the daily refresh, and a daily backup with checksum verification. One host keeps the base price low but means maintenance can interrupt the site.
+The API and database share one AWS Lightsail server in Ohio. The server runs a daily tournament refresh, eight bounded pricing batches including the daily refresh, and a daily backup with checksum verification. One host keeps the base price low but means maintenance can interrupt the site.
 
-At migration on December 28, 2026 UTC the database contained **42 tournaments, 2,055 decks and 2,704 price observations**. The default Standard window included 1,802 valid decks. The explorer updates as new results arrive. Observed price changes require comparable quotes exactly 7, 30 or 60 days apart. The graph preserves gaps. The collector can request up to 800 direct prices daily including retries, so individual series can have missing dates.
+The counts above include all stored deck records. The explorer applies format, date and deck validity filters. Observed price changes require comparable quotes exactly 7, 30 or 60 days apart. The graph preserves gaps. The collector can request up to 800 direct prices daily including retries, so individual series can have missing dates.
 
 [Performance and mobile checks](docs/phase2-performance.md) · [Deployment and recovery](docs/lightsail.md) · [Terraform configuration and adoption](infra/aws/README.md) · [API readiness](https://3-13-41-40.sslip.io/health/ready)
 

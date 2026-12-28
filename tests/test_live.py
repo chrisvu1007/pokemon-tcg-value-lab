@@ -993,6 +993,9 @@ def test_scheduled_week_with_outage_and_missed_day(private, monkeypatch, capsys)
         assert totals["copies_total"] == 60 * totals["valid_decks"]
         assert totals["matched_refs"] == (49 if day == 1 else 60)
         assert catalog == {1: 50, 2: 12}.get(day, 0)
+        assert counts.get("catalog_incomplete", 0) == int(day == 1)
+        if day == 1:
+            assert report["errors"] == []
         runs.append(report)
         with capsys.disabled():
             print(

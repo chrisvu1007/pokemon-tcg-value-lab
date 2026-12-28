@@ -51,13 +51,21 @@ def _catalog(run: Run, rules: Rules, prices_from_catalog: dict[int, str]) -> Non
         config, budget=config.catalog_max_calls, record=run.track, **run.rate_guard("tcgdex")
     ) as http:
 
+        def at_capacity() -> bool:
+            if http.stopped:
+                raise IngestIssue("tcgdex:catalog_provider_stopped")
+            if http.calls < config.catalog_max_calls:
+                return False
+            run.track("catalog_incomplete")
+            return True
+
         def hydrate(
             card_id: str, set_id: str | None = None, local: str | None = None, pad: bool = False
-        ) -> None:
+        ) -> bool:
             if card_id in visited:
-                return
-            if http.calls >= config.catalog_max_calls:
-                raise IngestIssue("tcgdex:catalog_request_budget_or_cooldown")
+                return True
+            if at_capacity():
+                return False
             visited.add(card_id)
             group = rules.equivalences.get(("tcgdex", card_id, "en"))
             if group:
@@ -97,6 +105,7 @@ def _catalog(run: Run, rules: Rules, prices_from_catalog: dict[int, str]) -> Non
                 run.track("catalog_printings")
 
             run.job("tcgdex", "catalog", card_id, import_card, cache_days=config.catalog_cache_days)
+            return True
 
         for ref in refs:
             alias = rules.alias("limitless", ref.raw_set, ref.language)
@@ -117,8 +126,8 @@ def _catalog(run: Run, rules: Rules, prices_from_catalog: dict[int, str]) -> Non
                     seen_equivalences.add(group.key)
                 continue
             if alias.set_id not in validated_sets:
-                if http.calls >= config.catalog_max_calls:
-                    raise IngestIssue("tcgdex:catalog_request_budget_or_cooldown")
+                if at_capacity():
+                    return
                 success = run.job(
                     "tcgdex",
                     "catalog_set",
@@ -135,16 +144,18 @@ def _catalog(run: Run, rules: Rules, prices_from_catalog: dict[int, str]) -> Non
                     validated_sets[alias.set_id] = ({}, None)
             ids = validated_sets[alias.set_id][0].get(local, [])
             if len(ids) == 1:
-                hydrate(ids[0], alias.set_id, local, alias.decimal_padding)
+                if not hydrate(ids[0], alias.set_id, local, alias.decimal_padding):
+                    return
             else:
                 run.track("catalog_refs_without_unique_printing")
             if http.stopped:
-                raise IngestIssue("tcgdex:catalog_request_budget_or_cooldown")
+                raise IngestIssue("tcgdex:catalog_provider_stopped")
         for (provider, card_id, language), group in rules.equivalences.items():
             if provider == "tcgdex" and language == "en" and group.key in seen_equivalences:
-                hydrate(card_id)
+                if not hydrate(card_id):
+                    return
                 if http.stopped:
-                    raise IngestIssue("tcgdex:catalog_request_budget_or_cooldown")
+                    raise IngestIssue("tcgdex:catalog_provider_stopped")
 
 
 def run_live(run: Run, rules: Rules, *, full: bool) -> None:

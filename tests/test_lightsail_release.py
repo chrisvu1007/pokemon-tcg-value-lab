@@ -16,6 +16,14 @@ def status(**counts):
     )
 
 
+def test_catalog_cap_requires_progress_without_failures():
+    counts = dict(catalog_incomplete=1, catalog_printings=37)
+    assert host.job_exit(2, status(**counts), "refresh") == 0
+    assert host.job_exit(2, status(catalog_incomplete=1), "refresh") == 2
+    assert host.job_exit(2, status(**counts, errors=1), "refresh") == 2
+    assert host.job_exit(2, status(**counts, deferred_jobs=1), "refresh") == 2
+
+
 def test_clean_batch():
     report = status(event_attempts=3, window_incomplete=1, events_remaining=218)
     assert host.job_exit(2, report, "refresh") == 0

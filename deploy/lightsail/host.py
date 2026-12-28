@@ -389,6 +389,8 @@ def job_exit(code, output, operation):
         return code
     if positive("price_remaining") and not positive("price_attempted"):
         return code
+    if positive("catalog_incomplete"):
+        return 0 if operation == "refresh" and positive("catalog_printings") else code
     return 0 if positive("window_incomplete") or positive("price_remaining") else code
 
 

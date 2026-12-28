@@ -214,6 +214,7 @@ class Run:
                 "errors",
                 "deferred_jobs",
                 "window_incomplete",
+                "catalog_incomplete",
                 "price_remaining",
                 "price_failed_deferred",
             )
