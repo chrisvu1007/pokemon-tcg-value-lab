@@ -45,9 +45,11 @@ Deploy backs up the selected database before migrating. It grants SELECT to the 
 
 ## Protect the database
 
-Each backup produces a custom-format PostgreSQL archive in /var/backups/tcg. The helper verifies the archive directory with pg_restore, then retains local copies for 14 days. Local copies do not survive instance loss.
+Each backup produces a custom-format PostgreSQL archive in /var/backups/tcg. The helper verifies the archive directory with pg_restore, then retains local copies for at least 14 days and keeps the newest three nonempty local archives. Local copies do not survive instance loss.
 
-For off-host backups attach the private, versioned Lightsail bucket to this instance and set BACKUP_BUCKET in the host environment. The system Python boto3 client uses the attached instance's access, with no static keys. Each upload to backups/ uses AES256 server-side encryption. The service reads back the object and verifies its SHA-256 digest. A failed upload or checksum check leaves the local archive intact and fails the operation. Monitor bucket usage and versions because remote copies do not expire automatically. Periodically rehearse a full restore.
+For off-host backups attach the private, versioned Lightsail bucket to this instance and set BACKUP_BUCKET in the host environment. The system Python boto3 client uses the attached instance's access, with no static keys. Each upload to backups/ uses AES256 server-side encryption. The service reads back the object and verifies its SHA-256 digest. A failed upload or checksum check leaves the local archive intact and fails the operation. After successful checksum verification, the helper records the exact object version in a local receipt under /var/backups/tcg/.verified/BUCKET/. It retains at least 30 days and the seven newest verified remote archives. Only a single current version matching this host's receipt and filename under backups/ is eligible. Pre-existing objects without receipts, other prefixes, multiple versions and keys with delete markers are preserved.
+
+The attached host needs permission to list object versions and delete an exact version. If the complete inventory exceeds one response, listing fails, the latest upload lacks a matching version ID or the new backup cannot be confirmed, remote pruning stops. These conditions generate a warning without failing the verified backup. Monitor the backup service journal and bucket usage. Lost receipts require manual review of older versions. Periodically rehearse a full restore.
 
 ~~~sh
 sudo bash deploy/lightsail/host.sh backup
@@ -73,14 +75,36 @@ sudo journalctl -u 'tcg-lightsail-*' --since yesterday --no-pager
 | 10:17 | Standard refresh | Five tournament candidates, two listing pages, 50 catalog calls and up to 100 direct price calls |
 | 01:17, 04:17, 07:17, 13:17, 16:17, 19:17, 22:17 | Additional prices | Up to 100 direct price calls per run with tcgdex enabled |
 
-Each start allows up to 90 seconds of jitter. Price-only runs skip collection when pricing is disabled. The eight batches allow up to 800 direct price requests daily, including retries. A catalog larger than this can have gaps. Check recorded UTC dates and run counts instead of assuming daily observations for every printing. Manual refresh or prices commands consume additional requests. A partial run returns exit code 2 and appears as a failed systemd unit. Inspect its counts before doing anything else. There is no automatic replay. A host lock rejects overlapping operations, including missed timers that start together. The next scheduled run resumes the queue.
+Each start allows up to 90 seconds of jitter. Price-only runs skip collection when pricing is disabled. The eight batches allow up to 800 direct price requests daily, including retries. A catalog larger than this can have gaps. Check recorded UTC dates and run counts instead of assuming daily observations for every printing. Manual refresh or prices commands consume additional requests. The collector returns exit code 2 for partial runs. The host treats a live batch that made progress with remaining tournament or price work and no reported errors as successful. The database still records partial coverage. Failures, deferred retries and incomplete batches without attempts still signal an error. Inspect the final JSON in the journal. There is no automatic replay. A host lock rejects overlapping operations, including missed timers that start together. The next scheduled run resumes the queue.
 
-Pause all three timers before maintenance and verify that no service is still active.
+Pause all enabled timers before maintenance and verify that no service is still active.
 
 ~~~sh
-sudo systemctl disable --now tcg-lightsail-{refresh,prices,backup}.timer
+sudo systemctl disable --now tcg-lightsail-{refresh,prices,backup,release}.timer
 sudo systemctl list-units 'tcg-lightsail-*.service'
 ~~~
+
+## Application releases and rollback
+
+The optional release timer checks GitHub main at minutes 06 and 36 UTC. Enable only when everyone who can push to main is trusted to deploy code with the collector's database permissions. Keep the pinned repository ID, CI workflow ID and baseline commit in release.py under operator control. Install the reviewed host scripts and systemd units separately as root. Verify the running baseline before the first release. The timer requires git, Docker Compose, outbound GitHub access and at least 4 GiB free under /var/lib/docker. It does not need inbound webhooks or GitHub secrets.
+
+~~~sh
+cd /opt/tcg
+sudo install -m 644 deploy/lightsail/systemd/tcg-lightsail-release.* /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start tcg-lightsail-release.service
+sudo journalctl -u tcg-lightsail-release.service -n 20
+sudo systemctl enable --now tcg-lightsail-release.timer
+~~~
+
+Only a successful push CI run for the exact main revision qualifies. A build from the restricted application archive leaves /opt/tcg unchanged. Changes to the pinned build files, attributes, migrations, Compose file or CI workflow require a manual review and baseline update. The release saves a verified backup and a previous image, then restarts the API with the candidate. Expect a brief interruption. Database grants, live readiness, a dry collector run and a usage query must pass. Automatic recovery restores the previous image after a failed check or on the next poll after an interrupted switch. A failed or manually reverted revision stays blocked until a new push or explicit retry.
+
+~~~sh
+sudo cat /var/lib/tcg-release/current
+sudo bash deploy/lightsail/release.sh rollback
+~~~
+
+Use the rollback command only when reverting the latest application release. After addressing the failure, use a new commit or run `sudo bash deploy/lightsail/release.sh retry` to retry the same revision. This does not reverse data changes. For manual maintenance, disable the timer first. Install the intended source revision before using host.sh deploy, since the host source tree may predate the running image. Keep the release baseline and state aligned with the manually deployed revision before resuming. Pages publishing is separate.
 
 ## Public checks
 

@@ -1,5 +1,9 @@
 resource "aws_budgets_budget" "account" {
-  count        = var.budget_email == null ? 0 : 1
+  lifecycle {
+    prevent_destroy = true
+    # Subscriptions are managed in Billing after initial creation.
+    ignore_changes = [notification]
+  }
   name         = "tcg-account-before-credits"
   budget_type  = "COST"
   limit_amount = "20"
@@ -12,7 +16,7 @@ resource "aws_budgets_budget" "account" {
   }
 
   dynamic "notification" {
-    for_each = { "75" = "ACTUAL", "90" = "ACTUAL", "100" = "FORECASTED" }
+    for_each = var.adopt_existing || nonsensitive(var.budget_email == null) ? {} : { "75" = "ACTUAL", "90" = "ACTUAL", "100" = "FORECASTED" }
     content {
       comparison_operator        = "GREATER_THAN"
       threshold                  = tonumber(notification.key)
@@ -24,7 +28,7 @@ resource "aws_budgets_budget" "account" {
 }
 
 resource "aws_lightsail_key_pair" "operator" {
-  count      = var.ssh_public_key == null ? 0 : 1
+  count      = var.adopt_existing || var.ssh_public_key == null ? 0 : 1
   name       = "tcg-ohio"
   public_key = trimspace(var.ssh_public_key)
 }
@@ -35,7 +39,7 @@ resource "aws_lightsail_instance" "app" {
   blueprint_id      = "ubuntu_24_04"
   bundle_id         = "small_3_0"
   ip_address_type   = "ipv4"
-  key_pair_name     = var.ssh_public_key == null ? "tcg-ohio" : aws_lightsail_key_pair.operator[0].name
+  key_pair_name     = var.adopt_existing || var.ssh_public_key == null ? "tcg-ohio" : aws_lightsail_key_pair.operator[0].name
   user_data         = file("${path.module}/bootstrap.sh")
   tags              = { Project = "tcg-value-lab" }
 
@@ -50,6 +54,7 @@ resource "aws_lightsail_instance" "app" {
 }
 
 resource "aws_lightsail_instance_public_ports" "web" {
+  count         = var.adopt_existing ? 0 : 1
   instance_name = aws_lightsail_instance.app.name
   port_info {
     protocol  = "tcp"

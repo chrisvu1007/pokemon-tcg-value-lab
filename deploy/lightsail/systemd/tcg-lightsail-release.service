@@ -1,0 +1,15 @@
+[Unit]
+Description=Deploy tested TCG application updates
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/tcg
+ExecStart=/bin/bash /opt/tcg/deploy/lightsail/release.sh poll
+TimeoutStartSec=20min
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+Environment=GIT_TERMINAL_PROMPT=0

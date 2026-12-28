@@ -1,6 +1,7 @@
 mock_provider "aws" {}
 
 variables {
+  adopt_existing     = false
   backup_bucket_name = "tcg-private-dumps-example01"
   account_id         = "123456789012"
   budget_email       = "ops@example.com"
@@ -23,8 +24,8 @@ run "existing_key" {
   }
 
   assert {
-    condition = length(aws_lightsail_instance_public_ports.web.port_info) == 3 && alltrue([
-      for p in aws_lightsail_instance_public_ports.web.port_info :
+    condition = length(aws_lightsail_instance_public_ports.web[0].port_info) == 3 && alltrue([
+      for p in aws_lightsail_instance_public_ports.web[0].port_info :
       p.protocol == "tcp" && p.from_port == p.to_port && contains([22, 80, 443], p.from_port) &&
       (p.from_port == 22 ? one(p.cidrs) == var.operator_cidr : one(p.cidrs) == "0.0.0.0/0")
     ])
@@ -32,7 +33,7 @@ run "existing_key" {
   }
 
   assert {
-    condition     = tonumber(aws_budgets_budget.account[0].limit_amount) == 20 && !one(aws_budgets_budget.account[0].cost_types).include_credit && length(aws_budgets_budget.account[0].notification) == 3
+    condition     = tonumber(aws_budgets_budget.account.limit_amount) == 20 && !one(aws_budgets_budget.account.cost_types).include_credit && length(aws_budgets_budget.account.notification) == 3
     error_message = "A $20 pre-credit budget and all three notices are required."
   }
 
@@ -66,11 +67,28 @@ run "reject_private_key" {
   expect_failures = [var.ssh_public_key]
 }
 
-run "without_budget_permissions" {
+run "budget_without_email" {
   command = plan
   variables { budget_email = null }
   assert {
-    condition     = length(aws_budgets_budget.account) == 0
-    error_message = "Omitting email should skip budget creation."
+    condition     = tonumber(aws_budgets_budget.account.limit_amount) == 20 && length(aws_budgets_budget.account.notification) == 0
+    error_message = "Omitting email must preserve the budget without any notifications."
+  }
+}
+run "adoption_excludes_external_settings" {
+  override_resource { target = aws_lightsail_instance.app }
+  override_resource { target = aws_lightsail_static_ip.web }
+  override_resource { target = aws_lightsail_static_ip_attachment.web }
+  override_resource { target = aws_lightsail_bucket.backups }
+  override_resource { target = aws_lightsail_bucket_resource_access.host }
+  override_resource { target = aws_budgets_budget.account }
+  command = plan
+  variables {
+    adopt_existing = true
+    budget_email   = "ops@example.com"
+  }
+  assert {
+    condition     = length(aws_lightsail_instance_public_ports.web) == 0 && length(aws_lightsail_key_pair.operator) == 0 && length(aws_budgets_budget.account.notification) == 0
+    error_message = "Adoption must leave the firewall, key and subscriptions external."
   }
 }

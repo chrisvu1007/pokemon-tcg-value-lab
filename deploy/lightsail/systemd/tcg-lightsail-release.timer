@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for CI-approved main branch releases
+
+[Timer]
+OnCalendar=*-*-* *:06,36:00 UTC
+Persistent=false
+RandomizedDelaySec=30
+
+[Install]
+WantedBy=timers.target

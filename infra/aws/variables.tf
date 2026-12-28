@@ -1,3 +1,8 @@
+variable "adopt_existing" {
+  type        = bool
+  description = "Import the six Ohio resources. Leave the existing key, firewall and notification subscriptions untouched."
+  default     = true
+}
 variable "account_id" {
   description = "Expected 12-digit AWS account number. The provider refuses other accounts."
   type        = string
@@ -29,7 +34,7 @@ variable "ssh_public_key" {
 variable "budget_email" {
   default     = null
   type        = string
-  description = "Destination for the account-wide budget notifications."
+  description = "Optional initial subscriber for a fresh budget. Adoption leaves existing subscriptions unchanged."
   sensitive   = true
   validation {
     condition     = var.budget_email == null || can(regex("^[^@ ]+@[^@ ]+[.][^@ ]+$", var.budget_email))

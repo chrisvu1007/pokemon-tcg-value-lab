@@ -7,8 +7,9 @@ import os
 import re
 import secrets
 import subprocess
-import time
-from datetime import UTC, datetime
+import sys
+from collections import Counter
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -71,7 +72,7 @@ def compose(*args, **kw):
         ],
         cwd=ROOT,
         env=env,
-        check=True,
+        check=kw.pop("check", True),
         **kw,
     )
 
@@ -143,6 +144,87 @@ def restore(archive, target):
     verify(target)
 
 
+ARCHIVE = re.compile(r"tcg-([0-9]{8}T[0-9]{6}Z)-[0-9a-f]{8}\.dump")
+
+
+def archive_time(name):
+    match = ARCHIVE.fullmatch(name)
+    require(match, "Invalid backup filename")
+    return datetime.strptime(match[1], "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+
+
+def prune_local(now):
+    archives = sorted(
+        (
+            p
+            for p in BACKUPS.glob("tcg-*.dump")
+            if ARCHIVE.fullmatch(p.name)
+            and p.is_file()
+            and not p.is_symlink()
+            and p.stat().st_size > 0
+        ),
+        reverse=True,
+    )
+    cutoff = now - timedelta(days=14)
+    for path in archives[3:]:
+        if archive_time(path.name) < cutoff and path.stat().st_mtime < cutoff.timestamp():
+            path.unlink()
+
+
+def retain_remote(storage, bucket, name, version, remote_version, now):
+    # Receipts are local proof that this host uploaded and verified the version.
+    require(
+        isinstance(version, str) and version not in ("", "null") and version == remote_version,
+        "No matching version ID",
+    )
+    receipts = BACKUPS / ".verified" / bucket
+    receipts.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (receipts / name).open("x", encoding="utf8") as fp:
+        fp.write(version)
+    cutoff = now - timedelta(days=30)
+    if not any(
+        archive_time(p.name) < cutoff for p in receipts.iterdir() if ARCHIVE.fullmatch(p.name)
+    ):
+        return
+    # A normal month of daily backups fits in one page. Refuse incomplete listings.
+    result = storage.list_object_versions(Bucket=bucket, Prefix="backups/")
+    require(result.get("IsTruncated") is False, "Incomplete backup inventory")
+    versions = result.get("Versions", [])
+    counts = Counter(row["Key"] for row in versions + result.get("DeleteMarkers", []))
+    verified = []
+    for row in versions:
+        key = row["Key"]
+        item = key.removeprefix("backups/")
+        if not key.startswith("backups/") or not ARCHIVE.fullmatch(item) or counts[key] != 1:
+            continue
+        receipt = receipts / item
+        if (
+            not receipt.is_file()
+            or receipt.is_symlink()
+            or row.get("IsLatest") is not True
+            or row.get("Size", 0) <= 0
+            or row.get("VersionId") in (None, "", "null")
+            or receipt.read_text(encoding="utf8") != row["VersionId"]
+        ):
+            continue
+        stamp = archive_time(item)
+        modified = row["LastModified"]
+        if abs(modified - stamp) > timedelta(hours=1):
+            continue
+        verified.append((modified, key, row["VersionId"]))
+    verified.sort(reverse=True)
+    require(
+        any(key == "backups/" + name for _, key, _ in verified[:7]),
+        "New backup absent from inventory",
+    )
+    for modified, key, version_id in verified[7:]:
+        item = key.removeprefix("backups/")
+        if modified < cutoff and archive_time(item) < cutoff:
+            storage.delete_object(Bucket=bucket, Key=key, VersionId=version_id)
+            (receipts / item).unlink()
+            print("Expired private archive", item, flush=True)
+
+
 def backup():
     config = settings()
     database = config["TCG_DB"]
@@ -181,7 +263,9 @@ def backup():
         with final.open("rb") as body:
             local_hash = hashlib.file_digest(body, "sha256").digest()
             body.seek(0)
-            storage.put_object(Bucket=bucket, Key=key, Body=body, ServerSideEncryption="AES256")
+            uploaded = storage.put_object(
+                Bucket=bucket, Key=key, Body=body, ServerSideEncryption="AES256"
+            )
         remote = storage.get_object(Bucket=bucket, Key=key)
         with remote["Body"] as body:
             digest = hashlib.sha256()
@@ -189,13 +273,25 @@ def backup():
                 digest.update(block)
             require(digest.digest() == local_hash, "Remote dump checksum mismatch")
         print("Verified private backup checksum", name, flush=True)
-    for old in BACKUPS.glob("tcg-*.dump"):
-        if (
-            re.fullmatch(r"tcg-\d{8}T\d{6}Z-[0-9a-f]{8}\.dump", old.name)
-            and old != final
-            and old.stat().st_mtime < time.time() - 14 * 86400
-        ):
-            old.unlink()
+        try:
+            retain_remote(
+                storage,
+                bucket,
+                name,
+                uploaded.get("VersionId"),
+                remote.get("VersionId"),
+                datetime.now(UTC),
+            )
+        except (Exception, SystemExit) as exc:
+            # A retention warning must not invalidate a successful upload or log secrets.
+            print(
+                f"Warning: remote retention incomplete ({type(exc).__name__}). Check inventory and permissions.",
+                file=sys.stderr,
+            )
+    try:
+        prune_local(datetime.now(UTC))
+    except (OSError, ValueError) as exc:
+        print(f"Warning: local retention incomplete ({type(exc).__name__}).", file=sys.stderr)
     return final
 
 
@@ -264,6 +360,38 @@ def schedule():
     )
 
 
+def job_exit(code, output, operation):
+    """Only forgive bounded queue carryover when the live run made progress."""
+    if code != 2:
+        return code
+    try:
+        report = json.loads(output.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        return code
+    if not isinstance(report, dict) or (
+        report.get("status") != "partial"
+        or report.get("operation") != operation
+        or report.get("data_mode") != "live"
+        or report.get("errors") != []
+    ):
+        return code
+    counts = report.get("counts")
+    if not isinstance(counts, dict) or any(
+        counts.get(key, 0) != 0
+        for key in ("errors", "deferred_jobs", "price_failed", "price_failed_deferred")
+    ):
+        return code
+
+    def positive(key):
+        return type(counts.get(key)) is int and counts[key] > 0
+
+    if positive("window_incomplete") and (operation != "refresh" or not positive("event_attempts")):
+        return code
+    if positive("price_remaining") and not positive("price_attempted"):
+        return code
+    return 0 if positive("window_incomplete") or positive("price_remaining") else code
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
@@ -288,11 +416,23 @@ def main():
         if args.action == "prices" and config["PRICE_PROVIDER"] == "none":
             return
         stage = ["refresh"] if args.action == "refresh" else ["ingest", "prices"]
-        try:
-            compose("run", "--rm", "--no-deps", "-T", "collector", "tcg", *stage)
-        except subprocess.CalledProcessError as exc:
-            # Preserve the distinction between bounded partial work and failure.
-            raise SystemExit(exc.returncode) from None
+        result = compose(
+            "run",
+            "--rm",
+            "--no-deps",
+            "-T",
+            "collector",
+            "tcg",
+            *stage,
+            check=False,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        print(result.stdout, end="", flush=True)
+        code = job_exit(result.returncode, result.stdout, args.action)
+        if code != result.returncode:
+            print("Batch complete. Remaining queue recorded as partial.")
+        raise SystemExit(code)
 
 
 if __name__ == "__main__":

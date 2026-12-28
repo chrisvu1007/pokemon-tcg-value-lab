@@ -25,7 +25,7 @@ The API and database share one AWS Lightsail server in Ohio. A separate collecto
 
 At migration on December 28, 2026 UTC the database contained **42 tournaments, 2,055 decks and 2,704 price observations**. The default Standard window included 1,802 valid decks. The explorer updates as new results arrive. Observed price changes require comparable quotes exactly 7, 30 or 60 days apart. The graph preserves gaps. The collector can request up to 800 direct prices daily including retries, so individual series can have missing dates.
 
-[Deployment and recovery](docs/lightsail.md) · [Terraform configuration and adoption](infra/aws/README.md) · [API readiness](https://3-13-41-40.sslip.io/health/ready)
+[Performance and mobile checks](docs/phase2-performance.md) · [Deployment and recovery](docs/lightsail.md) · [Terraform configuration and adoption](infra/aws/README.md) · [API readiness](https://3-13-41-40.sslip.io/health/ready)
 
 [Daily service check](https://github.com/chrisvu1007/pokemon-tcg-value-lab/actions/workflows/live-check.yml) · [Portfolio walkthrough](docs/portfolio.md)
 
