@@ -1,0 +1,4 @@
+*.tf text eol=lf
+*.sh text eol=lf
+*.tftest.hcl text eol=lf
+.terraform.lock.hcl text eol=lf

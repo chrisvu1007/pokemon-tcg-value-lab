@@ -1,0 +1,10 @@
+[Unit]
+Description=TCG Lightsail prices schedule
+
+[Timer]
+OnCalendar=*-*-* 01,04,07,13,16,19,22:17:00 UTC
+Persistent=false
+RandomizedDelaySec=90
+
+[Install]
+WantedBy=timers.target

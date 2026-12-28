@@ -1,0 +1,14 @@
+[Unit]
+Description=TCG Lightsail refresh
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/tcg
+ExecStart=/bin/bash /opt/tcg/deploy/lightsail/host.sh refresh
+TimeoutStartSec=35min
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes

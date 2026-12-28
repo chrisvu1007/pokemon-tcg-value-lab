@@ -1,0 +1,17 @@
+﻿name: Check public TCG service
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "53 12 * * *"
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.repository == 'chrisvu1007/pokemon-tcg-value-lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - run: python scripts/check_production.py

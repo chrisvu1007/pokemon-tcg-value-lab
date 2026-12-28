@@ -1,0 +1,32 @@
+{
+    admin off
+}
+
+{$TCG_DOMAIN} {
+    encode zstd gzip
+    header {
+        -Server
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+    }
+    request_body {
+        max_size 512KB
+    }
+    @read {
+        method GET HEAD OPTIONS
+        path /health/live /health/ready /api/v1/*
+    }
+    @recommend {
+        method POST
+        path /api/v1/recommendations
+    }
+    handle @recommend {
+        reverse_proxy api:8000
+    }
+    handle @read {
+        reverse_proxy api:8000
+    }
+    handle {
+        respond 404
+    }
+}

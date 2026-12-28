@@ -6,7 +6,11 @@ import re
 from pathlib import Path
 
 import httpx
-from export_demo import render, snapshot
+
+if __package__:
+    from .export_demo import render, snapshot
+else:
+    from export_demo import render, snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "app/static"
@@ -50,7 +54,21 @@ def build(port, out):
     publish(out, data, explorer)
 
 
+def validate_origin(origin: str) -> str:
+    """Allow only an HTTPS DNS origin before embedding it as a JavaScript string."""
+    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    if (
+        len(origin) > len("https://") + 253
+        or not re.fullmatch(rf"https://(?:{label}\.)+[a-z]{{2,63}}", origin)
+        or origin.endswith(".localhost")
+    ):
+        raise ValueError("Use a lowercase HTTPS hostname without a port, path or trailing slash")
+    return origin
+
+
 def publish(out, data=None, explorer=None, *, api_origin=None):
+    if api_origin is not None:
+        validate_origin(api_origin)
     public = explorer is None
     out.mkdir(parents=True, exist_ok=False)
 
@@ -58,10 +76,7 @@ def publish(out, data=None, explorer=None, *, api_origin=None):
         clean = "\n".join(line.rstrip() for line in value.splitlines()).rstrip() + "\n"
         (out / name).write_text(clean, encoding="utf8")
 
-    if api_origin:
-        if not re.fullmatch(r"https://[a-z0-9][a-z0-9-]*[.]onrender[.]com", api_origin):
-            raise ValueError("Use the HTTPS origin of the Render service")
-    else:
+    if not api_origin:
         filename = "snapshot.js" if public else "fixture.js"
         write(filename, "export default " + json.dumps(data, ensure_ascii=True) + ";\n")
         write(
@@ -163,9 +178,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--out", type=Path, default=ROOT / "exports/tcg")
-    parser.add_argument("--api-origin", help="Build the full Pages client for an HTTPS Render API")
+    parser.add_argument(
+        "--api-origin",
+        help="Build the full Pages client for an API origin such as https://api.example.com",
+    )
     args = parser.parse_args()
-    if args.api_origin:
-        publish(args.out, api_origin=args.api_origin)
+    if args.api_origin is not None:
+        try:
+            publish(args.out, api_origin=args.api_origin)
+        except ValueError as exc:
+            parser.error(str(exc))
     else:
         build(args.port, args.out)

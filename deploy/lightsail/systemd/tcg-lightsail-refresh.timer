@@ -1,0 +1,10 @@
+[Unit]
+Description=TCG Lightsail refresh schedule
+
+[Timer]
+OnCalendar=*-*-* 10:17:00 UTC
+Persistent=true
+RandomizedDelaySec=90
+
+[Install]
+WantedBy=timers.target

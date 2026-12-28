@@ -1,0 +1,10 @@
+[Unit]
+Description=TCG Lightsail backup schedule
+
+[Timer]
+OnCalendar=*-*-* 09:15:00 UTC
+Persistent=true
+RandomizedDelaySec=90
+
+[Install]
+WantedBy=timers.target

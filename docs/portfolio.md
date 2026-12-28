@@ -1,10 +1,17 @@
 # Tournament explorer and portfolio guide
 
-This is a Python and FastAPI analytics project backed by local PostgreSQL. It answers three questions. Which cards occur most often in competitive decklists? How do results and inclusion vary across deck types? When prices are available, how much usage does each dollar buy?
-
-The interactive demo uses synthetic data. Private collection uses a separate database. The current implementation includes neither a Supabase deployment nor a chatbot.
+The [live site](https://chrisvu1007.github.io/tcg/) compares competitive Pokémon decks using observed tournament performance and the price of missing copies. GitHub Pages serves the browser client. AWS Lightsail hosts FastAPI, PostgreSQL 16 and scheduled Python collection jobs in Ohio.
 
 ## A 90-second walkthrough
+
+1. Open **Tournaments** and check the valid deck count and date range. Select a card in the usage table to inspect its results, artwork and history.
+2. In **My Collection**, enter Fezandipiti ex and add one copy. The reference subtotal counts only prices for matching printings. An unpriced card stays unknown.
+3. Open **Deck finder**, run the search, then compare results with the collection switch on and off. Expand a list to see which copies you would need to buy. Placement mode also includes unpriced decks.
+4. Open the explorer's collection history. Distinguish data collection times from tournament dates. A missing price observation remains a gap.
+
+The fixture dashboard below is an isolated development exercise with predictable test results.
+
+### Local fixture walkthrough
 
 1. Open the fixture dashboard. Point out the **DEMO / SYNTHETIC** badge, three events, 12 eligible decks and 24 standings. Only valid lists contribute to usage.
 2. Read the coverage bars. The fixture maps 17 of 19 references and 718 of 720 slots. Only 10 of 12 decks are completely mapped. Two unmapped copies can affect two separate decks.
@@ -45,7 +52,7 @@ The exporter restricts requests to the loopback address, checks mode and provide
 
 ### Defending the design
 
-**Why PostgreSQL?** Foreign keys and uniqueness constraints protect joins and idempotency. Transactions bind progress markers to their writes. SQL aggregates preserve the denominator without pulling one deck at a time into Python. Moving to hosted PostgreSQL would require a separate review of access roles, network restrictions, secrets, migration compatibility, backups and cost.
+**Why PostgreSQL?** Foreign keys and uniqueness constraints protect joins and idempotency. Transactions bind progress markers to their writes. SQL aggregates preserve the denominator without pulling one deck at a time into Python. The production API uses a read-only role and the collector uses a separate writer. PostgreSQL is on a private Docker network.
 
 **Why two ranking paths?** A price join drops cards with missing observations. The usage calculation keeps all eligible decks, even ones with unresolved slots. Fresh prices are required only for value. Match records are observational and can reflect pilot skill, opponent mix and deck choice. No causal or investment claim follows.
 
@@ -68,14 +75,10 @@ node scripts/check_browser.mjs http://127.0.0.1:8000
 node scripts/check_demo.mjs exports/tcg-demo.html
 ~~~
 
-CI runs the synthetic API smoke checks, renderer assertions, offline export generation and JavaScript syntax checks. The Chromium tests were run locally. The application runs locally. Daily private collection is available through the [opt-in Windows task](local-refresh.md#daily-collection-on-windows). A scheduled trigger alone does not demonstrate a completed refresh.
+CI runs the fixture API smoke checks, renderer assertions, offline export generation and JavaScript syntax checks. The [production check](../scripts/check_production.py) verifies API readiness, the Pages connection, price history, and the ages of price and tournament data. [Operations and rollback](lightsail.md) covers manual verification and timer logs.
 
-### What to build next
+### Résumé wording
 
-1. **Collection and coverage.** Resume outstanding work only within approved provider budgets. Review unresolved mappings against source evidence. Preserve missing prices and gaps. Verify a restart, two UTC collection days and missed-day detection before claiming operational scheduling.
-2. **Performance and analysis.** Increase card and event diversity in the benchmark. Measure the whole dashboard and investigate temporary writes. With enough independent events, quantify uncertainty by resampling tournaments and test score sensitivity to the price floor.
-3. **Optional hosting and AI.** Hosting, public data rights and recurring collection need explicit decisions. A future read-only assistant could query these typed endpoints, cite its inputs and abstain on missing data. Forecasting requires chronological validation and enough real history.
-
-### Resume wording
-
-Built a Python and FastAPI tournament analytics dashboard backed by PostgreSQL. Implemented resumable ingestion, data-quality reporting, and price-independent rankings. Verified query equivalence and benchmarked 10,000 synthetic decks at four concurrent clients, reducing measured p95 from 604 to 509 ms in a local run.
+- Deployed a Dockerized Python and FastAPI analytics service on AWS Lightsail, migrating 2,055 tournament decklists and 2,704 price observations to PostgreSQL 16.
+- Automated bounded data ingestion and daily PostgreSQL backups, verified uploads by checksum and tested recovery in an isolated database.
+- Built deterministic SQL rankings and collection-aware deck comparisons. Benchmarked 10,000 synthetic decks at four concurrent clients, reducing measured p95 from 604 to 509 ms in a local run.

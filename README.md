@@ -4,21 +4,34 @@ Explore which Pokémon TCG cards appear in tournament decks, how those decks per
 
 **[Open the public main menu](https://chrisvu1007.github.io/tcg/)** · [Portfolio](https://chrisvu1007.github.io/#value-lab)
 
-The **December 27, 2026 snapshot** covers 1,785 valid decks and 778 searchable card identities. [Open the tournament explorer](https://chrisvu1007.github.io/tcg/explorer.html) and select a card for its artwork, usage and recorded USD prices. Fezandipiti ex appeared in 1,192 decks (66.8%). Prices currently cover December 26 only. A single point is the full history available for that series.
+[Tournament Explorer](https://chrisvu1007.github.io/tcg/explorer.html) reads live results from PostgreSQL. Select a card for artwork, usage and observed USD prices. [My Collection](https://chrisvu1007.github.io/tcg/collection.html) saves quantities in this browser and shows how many copies have exact-printing quotes. [Deck Finder](https://chrisvu1007.github.io/tcg/recommend.html) compares the cost of missing copies across eligible tournament lists.
 
-[My Collection](https://chrisvu1007.github.io/tcg/collection.html) saves quantities in this browser. [Deck Finder](https://chrisvu1007.github.io/tcg/recommend.html) compares 39 selected lists across 25 families, drawn from the top 20 placement and value results. The local app can search the full database.
+![Tournament spotlight on the public site](docs/spotlight.png)
 
-![Tournament spotlight with real Pokémon cards](docs/spotlight.png)
+## Production architecture
 
-### Phase 2 · Price history and cloud setup
+```mermaid
+flowchart LR
+  L[Limitless tournaments] --> E[Scheduled Python collector]
+  T[TCGdex catalog and prices] --> E
+  E --> D[(PostgreSQL 16)]
+  D --> A[Read-only FastAPI]
+  A --> C[Caddy HTTPS]
+  C --> P[GitHub Pages]
+  D --> B[Private versioned backups]
+```
 
-The [public explorer](https://chrisvu1007.github.io/tcg/explorer.html) compares the last recorded price on each UTC date for the same printing, variant and market. It shows 7-, 30- and 60-day percentage changes only when both dates are available. Missing dates stay blank. My Collection reports an exact-printing reference subtotal with the number of priced copies.
+The API and database share one AWS Lightsail server in Ohio. A separate collector writes to PostgreSQL. Page views read stored data and never request new market quotes. The server runs a daily tournament refresh, eight bounded pricing batches including the daily refresh, and a daily backup with checksum verification. One host keeps the base price low but means maintenance can interrupt the site.
 
-The current site uses a dated snapshot. The [cloud setup](docs/cloud.md) connects the full Pages client to a read-only API. A separate [scheduled collector](docs/cloud-refresh.md) writes observations to PostgreSQL. The cloud jobs stay disabled until configured. The [local daily profile](docs/local-refresh.md) can sample cards daily while the existing quote eligibility window remains seven days.
+At migration on December 28, 2026 UTC the database contained **42 tournaments, 2,055 decks and 2,704 price observations**. The default Standard window included 1,802 valid decks. The explorer updates as new results arrive. Observed price changes require comparable quotes exactly 7, 30 or 60 days apart. The graph preserves gaps. The collector can request up to 800 direct prices daily including retries, so individual series can have missing dates.
 
-### Refresh GitHub Pages
+[Deployment and recovery](docs/lightsail.md) · [Terraform configuration and adoption](infra/aws/README.md) · [API readiness](https://3-13-41-40.sslip.io/health/ready)
 
-Run `python scripts/build_snapshot.py --port 18165 --out exports/public-tcg` against the local live API. Use a new output directory, review the public data and replace the portfolio repository’s `tcg/` contents with that directory. Only the static output belongs on Pages. The default Docker stack and `build_pages.py` use test fixtures for local development and CI.
+[Daily service check](https://github.com/chrisvu1007/pokemon-tcg-value-lab/actions/workflows/live-check.yml) · [Portfolio walkthrough](docs/portfolio.md)
+
+### Publish the live client
+
+Run `python scripts/build_pages.py --api-origin https://3-13-41-40.sslip.io --out exports/aws-tcg` with a new output directory. Deploy its contents under `tcg/` in the portfolio repository. The default build without an API origin is reserved for fixture tests. The dated snapshot exporter remains available for offline analysis. Do not run other refresh schedulers against production.
 
 ## Find a tournament deck
 

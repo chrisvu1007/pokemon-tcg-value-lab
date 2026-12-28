@@ -1,0 +1,107 @@
+# Always pass --env-file /etc/tcg/lightsail.env through deploy/lightsail/host.sh.
+x-common: &common
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+  security_opt: ["no-new-privileges:true"]
+
+x-python: &python
+  <<: *common
+  image: tcg-lightsail:local
+  read_only: true
+  cap_drop: [ALL]
+  tmpfs: [/tmp]
+  mem_limit: 512m
+  depends_on:
+    db:
+      condition: service_healthy
+
+x-mode: &mode
+  APP_ENV: production
+  DATA_MODE: live
+  ENABLE_PUBLIC_LIVE_DATA: ${ENABLE_PUBLIC_LIVE_DATA:-false}
+  PRICE_PROVIDER: ${PRICE_PROVIDER:-none}
+  ALLOW_DECK_QUOTES: "false"
+
+services:
+  db:
+    <<: *common
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tcg_admin
+      POSTGRES_PASSWORD: ${ADMIN_PASSWORD:?Initialize the host}
+      POSTGRES_DB: postgres
+      READER_PASSWORD: ${READER_PASSWORD:?Initialize the host}
+      WRITER_PASSWORD: ${WRITER_PASSWORD:?Initialize the host}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    mem_limit: 640m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "tcg_admin", "-d", "postgres"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+  api:
+    <<: *python
+    build: .
+    restart: unless-stopped
+    environment:
+      <<: *mode
+      READ_DATABASE_URL: postgresql+psycopg://tcg_reader:${READER_PASSWORD:?}@db:5432/${TCG_DB:?}
+      PAGES_ORIGIN: https://chrisvu1007.github.io
+    ports: ["127.0.0.1:${LOOPBACK_PORT:-8000}:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/ready', timeout=4).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    <<: *python
+    profiles: [jobs]
+    environment:
+      <<: *mode
+      DATABASE_URL: postgresql+psycopg://tcg_admin:${ADMIN_PASSWORD:?}@db:5432/${TCG_DB:?}
+    command: ["alembic", "upgrade", "head"]
+
+  collector:
+    <<: *python
+    profiles: [jobs]
+    environment:
+      <<: *mode
+      DATABASE_URL: postgresql+psycopg://tcg_collector:${WRITER_PASSWORD:?}@db:5432/${TCG_DB:?}
+      LIMITLESS_API_KEY: ${LIMITLESS_API_KEY:-}
+      MAX_TOURNAMENTS: "5"
+      RECENT_TOURNAMENTS: "2"
+      MAX_PAGES: "2"
+      CATALOG_MAX_CALLS: "50"
+      PRICE_COLLECT_DAILY: "true"
+      MAX_PRICE_CALLS: "100"
+    command: ["tcg", "refresh", "--dry-run"]
+
+  edge:
+    <<: *common
+    image: caddy:2-alpine
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      TCG_DOMAIN: ${TCG_DOMAIN:?Initialize the host}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/lightsail/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
